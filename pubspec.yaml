@@ -1,0 +1,18 @@
+name: tasbih
+description: المسبحة الإلكترونية
+publish_to: none
+version: 1.1.0+2
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: ^2.2.3
+  audioplayers: ^6.1.0
+
+flutter:
+  uses-material-design: true

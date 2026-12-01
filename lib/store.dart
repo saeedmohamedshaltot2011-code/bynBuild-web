@@ -1,0 +1,291 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const List<(String, List<String>)> groups = [
+  ('الأذكار الأساسية', [
+    'سُبْحَانَ اللَّهِ',
+    'الْحَمْدُ لِلَّهِ',
+    'اللَّهُ أَكْبَرُ',
+    'سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلَا إِلَٰهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ',
+    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    'سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    'الْحَمْدُ لِلَّهِ حَمْدًا كَثِيرًا طَيِّبًا مُبَارَكًا فِيهِ',
+    'مَا شَاءَ اللَّهُ لَا قُوَّةَ إِلَّا بِاللَّهِ',
+  ]),
+  ('التهليل والتوحيد', [
+    'لَا إِلَٰهَ إِلَّا اللَّهُ',
+    'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
+    'لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ',
+  ]),
+  ('الاستغفار', [
+    'أَسْتَغْفِرُ اللَّهَ',
+    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
+    'رَبِّ اغْفِرْ لِي وَتُبْ عَلَيَّ إِنَّكَ أَنْتَ التَّوَّابُ الرَّحِيمُ',
+    'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي',
+  ]),
+  ('الصلاة على النبي ﷺ', [
+    'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
+    'صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ',
+    'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ',
+  ]),
+  ('التوكل والدعاء', [
+    'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
+    'حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+    'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ',
+    'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+    'اللَّهُمَّ اغْفِرْ لِي وَلِوَالِدَيَّ وَلِلْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ',
+  ]),
+];
+
+final List<String> defaults = [for (final g in groups) ...g.$2];
+
+const accents = [
+  Color(0xFF0F6B4F),
+  Color(0xFF1565C0),
+  Color(0xFF6A1B9A),
+  Color(0xFF8D6E1F),
+  Color(0xFF00695C),
+  Color(0xFFB23A48),
+];
+
+// ---------- الأصوات (تُولَّد برمجيًا، بلا ملفات) ----------
+const int _rate = 22050;
+
+List<double> _synth(List<List<double>> parts, double dur, double decay) {
+  final n = (dur * _rate).round();
+  final out = List<double>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    final t = i / _rate;
+    final env = exp(-t * decay) * min(1.0, t / 0.002);
+    var v = 0.0;
+    for (final p in parts) {
+      v += sin(2 * pi * p[0] * t) * p[1];
+    }
+    out[i] = v * env;
+  }
+  return out;
+}
+
+Uint8List _wav(List<double> s) {
+  final n = s.length;
+  final b = ByteData(44 + n * 2);
+  void tag(int o, String t) {
+    for (var i = 0; i < 4; i++) {
+      b.setUint8(o + i, t.codeUnitAt(i));
+    }
+  }
+
+  tag(0, 'RIFF');
+  b.setUint32(4, 36 + n * 2, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  b.setUint32(16, 16, Endian.little);
+  b.setUint16(20, 1, Endian.little);
+  b.setUint16(22, 1, Endian.little);
+  b.setUint32(24, _rate, Endian.little);
+  b.setUint32(28, _rate * 2, Endian.little);
+  b.setUint16(32, 2, Endian.little);
+  b.setUint16(34, 16, Endian.little);
+  tag(36, 'data');
+  b.setUint32(40, n * 2, Endian.little);
+  for (var i = 0; i < n; i++) {
+    final v = (s[i] * 0.85).clamp(-1.0, 1.0);
+    b.setInt16(44 + i * 2, (v * 32767).round(), Endian.little);
+  }
+  return b.buffer.asUint8List();
+}
+
+class Sfx {
+  static const names = ['نقرة', 'خشب', 'حبة', 'جرس'];
+
+  final List<Uint8List> taps = [
+    _wav(_synth([[2200, 0.6], [1100, 0.4]], 0.04, 90)),
+    _wav(_synth([[620, 0.6], [1240, 0.3], [1900, 0.1]], 0.12, 40)),
+    _wav(_synth([[880, 0.6], [1760, 0.25]], 0.16, 26)),
+    _wav(_synth([[1318, 0.5], [2637, 0.25], [3950, 0.1]], 0.7, 6)),
+  ];
+
+  final Uint8List done = _wav([
+    ..._synth([[784, 0.5], [1568, 0.25]], 0.16, 12),
+    ..._synth([[1175, 0.5], [2350, 0.25]], 0.7, 5),
+  ]);
+
+  final List<AudioPlayer> _pool = [];
+  int _i = 0;
+
+  Sfx() {
+    for (var k = 0; k < 3; k++) {
+      final p = AudioPlayer();
+      p
+          .setAudioContext(AudioContext(
+            android: AudioContextAndroid(audioFocus: AndroidAudioFocus.none),
+          ))
+          .catchError((_) {});
+      _pool.add(p);
+    }
+  }
+
+  Future<void> _play(Uint8List b, double vol) async {
+    try {
+      final p = _pool[_i++ % _pool.length];
+      await p.play(BytesSource(b), volume: vol);
+    } catch (_) {
+      SystemSound.play(SystemSoundType.click);
+    }
+  }
+
+  void tap(int type, double vol) => _play(taps[type.clamp(0, taps.length - 1)], vol);
+  void complete(double vol) => _play(done, vol);
+}
+
+// ---------- الحالة ----------
+class Store extends ChangeNotifier {
+  final SharedPreferences p;
+  final Sfx sfx = Sfx();
+
+  late bool haptic, soundOn, doneSound;
+  late int hapticLevel, soundType, themeMode, accent, target, total, today;
+  late double volume, textScale;
+  late String sel, day;
+  late List<String> custom;
+  late Map<String, int> counts;
+
+  Store(this.p) {
+    haptic = p.getBool('haptic') ?? true;
+    hapticLevel = (p.getInt('hlevel') ?? 1).clamp(0, 2);
+    soundOn = p.getBool('sound') ?? true;
+    doneSound = p.getBool('done') ?? true;
+    soundType = (p.getInt('stype') ?? 1).clamp(0, 3);
+    volume = p.getDouble('vol') ?? 0.7;
+    themeMode = p.getInt('tmode') ?? (p.getBool('dark') == true ? 2 : 0);
+    accent = (p.getInt('accent') ?? 0).clamp(0, accents.length - 1);
+    textScale = p.getDouble('tscale') ?? 1.0;
+    target = p.getInt('target') ?? 33;
+    total = p.getInt('total') ?? 0;
+    today = p.getInt('today') ?? 0;
+    day = p.getString('day') ?? _day();
+    sel = p.getString('sel') ?? defaults.first;
+    custom = p.getStringList('custom') ?? [];
+    final raw = p.getString('counts');
+    counts = raw == null ? {} : Map<String, int>.from(jsonDecode(raw) as Map);
+    if (!all.contains(sel)) sel = defaults.first;
+    _roll();
+  }
+
+  String _day() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
+
+  void _roll() {
+    final d = _day();
+    if (d != day) {
+      day = d;
+      today = 0;
+    }
+  }
+
+  List<String> get all => [...defaults, ...custom];
+  int get count => counts[sel] ?? 0;
+
+  int get inRound {
+    final c = count;
+    if (target == 0 || c == 0) return c;
+    final m = c % target;
+    return m == 0 ? target : m;
+  }
+
+  int get rounds => target == 0 ? 0 : count ~/ target;
+  bool get roundDone => target > 0 && count > 0 && count % target == 0;
+
+  void _save() {
+    p.setBool('haptic', haptic);
+    p.setInt('hlevel', hapticLevel);
+    p.setBool('sound', soundOn);
+    p.setBool('done', doneSound);
+    p.setInt('stype', soundType);
+    p.setDouble('vol', volume);
+    p.setInt('tmode', themeMode);
+    p.setInt('accent', accent);
+    p.setDouble('tscale', textScale);
+    p.setInt('target', target);
+    p.setInt('total', total);
+    p.setInt('today', today);
+    p.setString('day', day);
+    p.setString('sel', sel);
+    p.setStringList('custom', custom);
+    p.setString('counts', jsonEncode(counts));
+    notifyListeners();
+  }
+
+  void set(VoidCallback f) {
+    f();
+    _save();
+  }
+
+  void tap() {
+    _roll();
+    counts[sel] = count + 1;
+    total++;
+    today++;
+    final done = roundDone;
+    if (haptic) {
+      if (done) {
+        HapticFeedback.heavyImpact();
+        Future.delayed(const Duration(milliseconds: 180), HapticFeedback.heavyImpact);
+      } else if (hapticLevel == 0) {
+        HapticFeedback.lightImpact();
+      } else if (hapticLevel == 1) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.heavyImpact();
+      }
+    }
+    if (soundOn) {
+      if (done && doneSound) {
+        sfx.complete(volume);
+      } else {
+        sfx.tap(soundType, volume);
+      }
+    }
+    _save();
+  }
+
+  void undo() {
+    if (count > 0) {
+      counts[sel] = count - 1;
+      if (total > 0) total--;
+      if (today > 0) today--;
+      _save();
+    }
+  }
+
+  void reset() => set(() => counts[sel] = 0);
+
+  void addCustom(String v) {
+    if (v.isEmpty || all.contains(v)) return;
+    set(() {
+      custom.add(v);
+      sel = v;
+    });
+  }
+
+  void removeCustom(String v) => set(() {
+        custom.remove(v);
+        counts.remove(v);
+        if (sel == v) sel = defaults.first;
+      });
+
+  void clearData() => set(() {
+        counts.clear();
+        total = 0;
+        today = 0;
+      });
+}
