@@ -126,7 +126,7 @@ class Home extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         _Action(Icons.undo, 'تراجع', s.undo),
-                        _Action(Icons.menu_book_outlined, 'الأذكار', () => pickDhikr(context, s)),
+                        _Action(Icons.menu_book_outlined, 'الذكر', () => pickDhikr(context, s)),
                         _Action(Icons.flag_outlined, s.target == 0 ? 'الهدف: مفتوح' : 'الهدف: ${s.target}',
                             () => pickTarget(context, s)),
                         _Action(Icons.restart_alt, 'تصفير', () => confirmReset(context, s)),

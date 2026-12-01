@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'home.dart';
+import 'shell.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -36,7 +36,7 @@ class App extends StatelessWidget {
         themeMode: [ThemeMode.system, ThemeMode.light, ThemeMode.dark][s.themeMode],
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
-        home: Home(s),
+        home: Shell(s),
       ),
     );
   }
