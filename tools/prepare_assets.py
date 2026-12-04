@@ -84,6 +84,63 @@ print('Reciters OK: %d' % len(rs))
 with open('assets/reciters.json', 'w', encoding='utf-8') as f:
     json.dump(slim, f, ensure_ascii=False, separators=(',', ':'))
 
+
+# ---------- Tafsir Ibn Kathir (Arabic) ----------
+import concurrent.futures
+import html as _html
+
+
+def clean(x):
+    if not x:
+        return ''
+    x = re.sub(r'(?i)<\s*br\s*/?>', '\n', x)
+    x = re.sub(r'(?i)</\s*(p|div|h[1-6]|li)\s*>', '\n', x)
+    x = re.sub(r'<[^>]+>', '', x)
+    x = _html.unescape(x)
+    x = re.sub(r'[ \t]+', ' ', x)
+    x = re.sub(r'\n\s*\n+', '\n\n', x)
+    return x.strip()
+
+
+def tafsir_surah(n, count):
+    base = 'tafsir/ar-tafsir-ibn-kathir/%d.json' % n
+    obj = json.loads(fetch([
+        'https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/' + base,
+        'https://raw.githubusercontent.com/spa5k/tafsir_api/main/' + base,
+        'https://cdn.statically.io/gh/spa5k/tafsir_api/main/' + base,
+    ], tries=4).decode('utf-8'))
+    items = obj.get('ayahs') if isinstance(obj, dict) else obj
+    if not items:
+        raise RuntimeError('empty tafsir for surah %d' % n)
+    texts = [''] * count
+    for k, it in enumerate(items):
+        if isinstance(it, dict):
+            num = it.get('ayah') or it.get('ayah_number') or it.get('number') or it.get('verse') or (k + 1)
+            txt = it.get('text') or it.get('tafsir') or ''
+        else:
+            num, txt = k + 1, str(it)
+        try:
+            num = int(num)
+        except Exception:  # noqa
+            num = k + 1
+        if 1 <= num <= count:
+            texts[num - 1] = clean(txt)
+    if not any(texts):
+        raise RuntimeError('tafsir text missing for surah %d' % n)
+    with open('assets/tafsir/%d.json' % n, 'w', encoding='utf-8') as f:
+        json.dump(texts, f, ensure_ascii=False, separators=(',', ':'))
+    return sum(len(x) for x in texts)
+
+
+os.makedirs('assets/tafsir', exist_ok=True)
+counts = {s['n']: len(s['a']) for s in out}
+chars = 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+    futs = {ex.submit(tafsir_surah, n, counts[n]): n for n in range(1, 115)}
+    for fu in concurrent.futures.as_completed(futs):
+        chars += fu.result()
+print('Tafsir OK: 114 surahs, %d chars' % chars)
+
 # ---------- Quran font (optional) ----------
 try:
     data = fetch(['https://github.com/google/fonts/raw/main/ofl/amiriquran/AmiriQuran-Regular.ttf'], tries=3)
@@ -106,7 +163,7 @@ mp = 'android/app/src/main/AndroidManifest.xml'
 m = open(mp, encoding='utf-8').read()
 m = re.sub(r'android:label="[^"]*"', 'android:label="المسبحة"', m, count=1)
 perms = ''
-for p in ('android.permission.INTERNET', 'android.permission.RECORD_AUDIO'):
+for p in ('android.permission.INTERNET', 'android.permission.RECORD_AUDIO', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE'):
     if p not in m:
         perms += '    <uses-permission android:name="%s"/>\n' % p
 intents = (
@@ -119,6 +176,18 @@ if '</queries>' in m:
 else:
     perms += '    <queries>' + intents + '</queries>\n'
 m = m.replace('<application', perms + '    <application', 1)
+if 'ScheduledNotificationReceiver' not in m:
+    recv = (
+        '<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>'
+        '<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">'
+        '<intent-filter>'
+        '<action android:name="android.intent.action.BOOT_COMPLETED"/>'
+        '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>'
+        '<action android:name="android.intent.action.QUICKBOOT_POWERON"/>'
+        '<action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>'
+        '</intent-filter></receiver>'
+    )
+    m = m.replace('</application>', recv + '</application>', 1)
 open(mp, 'w', encoding='utf-8').write(m)
 print('Manifest patched')
 
@@ -127,5 +196,12 @@ for gp in glob.glob('android/app/build.gradle*'):
     g = open(gp, encoding='utf-8').read()
     g2 = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', g)
     g2 = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', g2)
+    if 'coreLibraryDesugaring' not in g2:
+        if gp.endswith('.kts'):
+            g2 = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', g2, count=1)
+            g2 += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+        else:
+            g2 = re.sub(r'compileOptions\s*\{', 'compileOptions {\n        coreLibraryDesugaringEnabled true', g2, count=1)
+            g2 += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
     open(gp, 'w', encoding='utf-8').write(g2)
     print('minSdk patched in', gp, g != g2)

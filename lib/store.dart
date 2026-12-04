@@ -150,11 +150,13 @@ class Store extends ChangeNotifier {
   final SharedPreferences p;
   final Sfx sfx = Sfx();
 
-  late bool haptic, soundOn, doneSound;
+  late bool haptic, soundOn, doneSound, wirdOn, wirdManual;
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
   late double volume, textScale;
-  late int reciterId, moshafId, lastSurah;
-  late String sel, day, reciterName;
+  late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute;
+  late String sel, day, reciterName, wirdDay;
+  late List<int> wirdRead;
+  VoidCallback? onWirdChanged;
   late List<String> custom;
   late Map<String, int> counts;
 
@@ -172,6 +174,16 @@ class Store extends ChangeNotifier {
     moshafId = p.getInt('mid') ?? 0;
     lastSurah = p.getInt('lastsurah') ?? 0;
     reciterName = p.getString('rname') ?? '';
+    lastPage = p.getInt('lastpage') ?? 1;
+    readMode = p.getInt('rmode') ?? 1;
+    strict = (p.getInt('strict') ?? 1).clamp(0, 2);
+    wirdOn = p.getBool('wirdon') ?? false;
+    wirdManual = p.getBool('wmanual') ?? false;
+    wirdPages = p.getInt('wpages') ?? 5;
+    wirdHour = p.getInt('whour') ?? 20;
+    wirdMinute = p.getInt('wmin') ?? 0;
+    wirdDay = p.getString('wday') ?? _day();
+    wirdRead = (p.getStringList('wread') ?? []).map((e) => int.tryParse(e) ?? 0).toList();
     target = p.getInt('target') ?? 33;
     total = p.getInt('total') ?? 0;
     today = p.getInt('today') ?? 0;
@@ -182,6 +194,7 @@ class Store extends ChangeNotifier {
     counts = raw == null ? {} : Map<String, int>.from(jsonDecode(raw) as Map);
     if (!all.contains(sel)) sel = defaults.first;
     _roll();
+    _rollWird();
   }
 
   String _day() {
@@ -224,6 +237,16 @@ class Store extends ChangeNotifier {
     p.setInt('mid', moshafId);
     p.setInt('lastsurah', lastSurah);
     p.setString('rname', reciterName);
+    p.setInt('lastpage', lastPage);
+    p.setInt('rmode', readMode);
+    p.setInt('strict', strict);
+    p.setBool('wirdon', wirdOn);
+    p.setBool('wmanual', wirdManual);
+    p.setInt('wpages', wirdPages);
+    p.setInt('whour', wirdHour);
+    p.setInt('wmin', wirdMinute);
+    p.setString('wday', wirdDay);
+    p.setStringList('wread', wirdRead.map((e) => '$e').toList());
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);
@@ -291,6 +314,44 @@ class Store extends ChangeNotifier {
         counts.remove(v);
         if (sel == v) sel = defaults.first;
       });
+
+  void _rollWird() {
+    final d = _day();
+    if (d != wirdDay) {
+      wirdDay = d;
+      wirdRead = [];
+      wirdManual = false;
+    }
+  }
+
+  bool get wirdDone {
+    _rollWird();
+    return wirdManual || (wirdPages > 0 && wirdRead.length >= wirdPages);
+  }
+
+  int get wirdCount {
+    _rollWird();
+    return wirdManual ? wirdPages : min(wirdRead.length, wirdPages);
+  }
+
+  void markPage(int pg) {
+    final was = wirdDone;
+    if (!wirdRead.contains(pg)) wirdRead.add(pg);
+    _save();
+    if (!was && wirdDone) onWirdChanged?.call();
+  }
+
+  void markWirdDone() {
+    wirdManual = true;
+    _save();
+    onWirdChanged?.call();
+  }
+
+  void saveWird(VoidCallback f) {
+    f();
+    _save();
+    onWirdChanged?.call();
+  }
 
   void clearData() => set(() {
         counts.clear();

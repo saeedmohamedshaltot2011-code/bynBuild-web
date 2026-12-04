@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'notifications.dart';
 import 'shell.dart';
 import 'store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  runApp(App(Store(prefs)));
+  final store = Store(prefs);
+  store.onWirdChanged = () => Notifier.schedule(store);
+  Notifier.schedule(store);
+  runApp(App(store));
 }
 
 class App extends StatelessWidget {

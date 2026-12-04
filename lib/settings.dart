@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'home.dart' show askText;
+import 'notifications.dart';
+import 'quran.dart' show ar;
 import 'store.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -150,6 +153,112 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               ]),
+              _Sec('الورد اليومي', [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تفعيل الورد اليومي والتذكير'),
+                  subtitle: const Text('إشعار يومي إذا لم تُكمل وردك'),
+                  value: s.wirdOn,
+                  onChanged: (v) async {
+                    if (v) await Notifier.requestPermission();
+                    s.saveWird(() => s.wirdOn = v);
+                  },
+                ),
+                if (s.wirdOn) ...[
+                  const SizedBox(height: 6),
+                  const Text('عدد الصفحات يوميًا'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final n in [1, 2, 5, 10, 20, 30, 40])
+                        ChoiceChip(
+                          label: Text(ar(n)),
+                          selected: s.wirdPages == n,
+                          onSelected: (_) => s.saveWird(() => s.wirdPages = n),
+                        ),
+                      ActionChip(
+                        label: const Text('مخصص'),
+                        onPressed: () async {
+                          final v = await askText(context, 'عدد الصفحات يوميًا', 'اكتب رقمًا', number: true);
+                          final n = int.tryParse(v ?? '');
+                          if (n != null && n > 0 && n <= 604) s.saveWird(() => s.wirdPages = n);
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'ورد ${ar(s.wirdPages)} صفحة يوميًا = ختمة كل ${ar((604 / s.wirdPages).ceil())} يوم تقريبًا',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.alarm),
+                    title: const Text('وقت التذكير'),
+                    subtitle: Text(
+                        '${ar(s.wirdHour % 12 == 0 ? 12 : s.wirdHour % 12)}:${ar(s.wirdMinute).padLeft(2, '٠')} ${s.wirdHour < 12 ? 'ص' : 'م'}'),
+                    onTap: () async {
+                      final t = await showTimePicker(
+                          context: context,
+                          initialTime: TimeOfDay(hour: s.wirdHour, minute: s.wirdMinute));
+                      if (t != null) {
+                        s.saveWird(() {
+                          s.wirdHour = t.hour;
+                          s.wirdMinute = t.minute;
+                        });
+                      }
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.notifications_active_outlined),
+                    title: const Text('إشعار تجريبي'),
+                    onTap: () async {
+                      await Notifier.requestPermission();
+                      Notifier.test();
+                    },
+                  ),
+                ],
+              ]),
+              _Sec('القرآن والتسميع', [
+                const Text('طريقة التصفح'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 1, label: Text('وجه كامل')),
+                      ButtonSegment(value: 0, label: Text('آيات متتابعة')),
+                    ],
+                    selected: {s.readMode},
+                    onSelectionChanged: (v) => s.set(() => s.readMode = v.first),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  s.readMode == 1
+                      ? 'كل وجه من المصحف يملأ الشاشة، وتقلّب بالسحب.'
+                      : 'الآيات متتابعة في قائمة تمرّر فيها للأسفل.',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 16),
+                const Text('درجة الصرامة في التسميع'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('متساهل')),
+                      ButtonSegment(value: 1, label: Text('متوسط')),
+                      ButtonSegment(value: 2, label: Text('صارم')),
+                    ],
+                    selected: {s.strict},
+                    onSelectionChanged: (v) => s.set(() => s.strict = v.first),
+                  ),
+                ),
+              ]),
               _Sec('البيانات', [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -181,7 +290,7 @@ class SettingsPage extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline),
                   title: Text('المسبحة الإلكترونية'),
-                  subtitle: Text('الإصدار 1.3.0 • يعمل بدون إنترنت'),
+                  subtitle: Text('الإصدار 1.4.0 • يعمل بدون إنترنت'),
                 ),
               ]),
             ],

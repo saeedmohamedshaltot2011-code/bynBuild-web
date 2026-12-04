@@ -34,6 +34,23 @@ class QuranData {
     ];
     return _mem!;
   }
+
+  static List<List<(int, int)>>? _pages;
+
+  /// فهرس صفحات المصحف: لكل صفحة قائمة (رقم السورة-1، رقم الآية-1)
+  static Future<List<List<(int, int)>>> pages() async {
+    if (_pages != null) return _pages!;
+    final ss = await load();
+    final out = List.generate(606, (_) => <(int, int)>[]);
+    for (var si = 0; si < ss.length; si++) {
+      for (var ai = 0; ai < ss[si].ayahs.length; ai++) {
+        final p = ss[si].ayahs[ai].page;
+        if (p >= 1 && p <= 605) out[p].add((si, ai));
+      }
+    }
+    _pages = out;
+    return out;
+  }
 }
 
 String ar(int n) {
@@ -55,7 +72,7 @@ String norm(String s) {
   return t.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-int _lev(String a, String b) {
+int lev(String a, String b) {
   if (a == b) return 0;
   if (a.isEmpty) return b.length;
   if (b.isEmpty) return a.length;
@@ -72,10 +89,10 @@ int _lev(String a, String b) {
   return prev[b.length];
 }
 
-double _sim(String a, String b) {
+double strSim(String a, String b) {
   if (a == b) return 1;
   final m = max(a.length, b.length);
-  return m == 0 ? 1 : 1 - _lev(a, b) / m;
+  return m == 0 ? 1 : 1 - lev(a, b) / m;
 }
 
 /// نسبة تطابق ما سمعه الجهاز مع نص الآية (0..1)
@@ -92,7 +109,7 @@ double matchScore(String expected, String heard) {
   }
   for (var i = 1; i <= e.length; i++) {
     for (var j = 1; j <= h.length; j++) {
-      final sim = _sim(e[i - 1], h[j - 1]);
+      final sim = strSim(e[i - 1], h[j - 1]);
       final sub = sim >= 0.5 ? 1 - sim : 1.0;
       d[i][j] = min(d[i - 1][j - 1] + sub, min(d[i - 1][j] + 1, d[i][j - 1] + 1));
     }
