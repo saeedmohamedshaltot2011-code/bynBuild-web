@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'adhkar.dart';
 import 'home.dart';
 import 'more.dart';
+import 'quran_pages.dart';
 import 'store.dart';
 
 class Shell extends StatefulWidget {
@@ -19,7 +20,12 @@ class _ShellState extends State<Shell> {
     return Scaffold(
       body: IndexedStack(
         index: i,
-        children: [Home(widget.s), AdhkarPage(widget.s), MorePage(widget.s)],
+        children: [
+          Home(widget.s),
+          QuranPage(widget.s),
+          AdhkarPage(widget.s),
+          MorePage(widget.s),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: i,
@@ -29,6 +35,10 @@ class _ShellState extends State<Shell> {
               icon: Icon(Icons.touch_app_outlined),
               selectedIcon: Icon(Icons.touch_app),
               label: 'المسبحة'),
+          NavigationDestination(
+              icon: Icon(Icons.auto_stories_outlined),
+              selectedIcon: Icon(Icons.auto_stories),
+              label: 'المصحف'),
           NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book),

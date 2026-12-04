@@ -153,7 +153,8 @@ class Store extends ChangeNotifier {
   late bool haptic, soundOn, doneSound;
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
   late double volume, textScale;
-  late String sel, day;
+  late int reciterId, moshafId, lastSurah;
+  late String sel, day, reciterName;
   late List<String> custom;
   late Map<String, int> counts;
 
@@ -167,6 +168,10 @@ class Store extends ChangeNotifier {
     themeMode = p.getInt('tmode') ?? (p.getBool('dark') == true ? 2 : 0);
     accent = (p.getInt('accent') ?? 0).clamp(0, accents.length - 1);
     textScale = p.getDouble('tscale') ?? 1.0;
+    reciterId = p.getInt('rid') ?? 0;
+    moshafId = p.getInt('mid') ?? 0;
+    lastSurah = p.getInt('lastsurah') ?? 0;
+    reciterName = p.getString('rname') ?? '';
     target = p.getInt('target') ?? 33;
     total = p.getInt('total') ?? 0;
     today = p.getInt('today') ?? 0;
@@ -215,6 +220,10 @@ class Store extends ChangeNotifier {
     p.setInt('tmode', themeMode);
     p.setInt('accent', accent);
     p.setDouble('tscale', textScale);
+    p.setInt('rid', reciterId);
+    p.setInt('mid', moshafId);
+    p.setInt('lastsurah', lastSurah);
+    p.setString('rname', reciterName);
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);

@@ -24,9 +24,8 @@ jobs:
           rm -rf test
           cp /tmp/bk/pubspec.yaml pubspec.yaml
           rm -rf lib && cp -r /tmp/bk/lib lib
-          sed -i 's/android:label="[^"]*"/android:label="المسبحة"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="tel"/></intent></queries><application#' android/app/src/main/AndroidManifest.xml
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle
+      - name: Download Quran data and patch Android config
+        run: python3 tools/prepare_assets.py
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4

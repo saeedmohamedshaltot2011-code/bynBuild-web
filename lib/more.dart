@@ -38,7 +38,7 @@ class MorePage extends StatelessWidget {
                 context, MaterialPageRoute(builder: (_) => SettingsPage(s))),
           ),
           const SizedBox(height: 10),
-          const _Tile(Icons.info_outline, 'عن التطبيق', 'المسبحة الإلكترونية • الإصدار 1.2.0', null),
+          const _Tile(Icons.info_outline, 'عن التطبيق', 'المسبحة الإلكترونية • الإصدار 1.3.0', null),
         ],
       ),
     );
