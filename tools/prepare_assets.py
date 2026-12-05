@@ -230,6 +230,53 @@ except Exception as e:  # noqa
 with open('lib/gen_flags.dart', 'w', encoding='utf-8') as f:
     f.write('const bool hasQuranFont = %s;\n' % ('true' if has_font else 'false'))
 
+
+# ---------- MainActivity: report the real signing SHA-1 to the app ----------
+mains = glob.glob('android/app/src/main/kotlin/**/MainActivity.kt', recursive=True)
+if mains:
+    src = open(mains[0], encoding='utf-8').read()
+    mpkg = re.search(r'^package\s+([\w.]+)', src, re.M)
+    pkg = mpkg.group(1) if mpkg else 'com.tasbih.tasbih'
+    kotlin = """package %s
+
+import android.content.pm.PackageManager
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.security.MessageDigest
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tasbih/sig").setMethodCallHandler { call, result ->
+            if (call.method == "sha1") {
+                try {
+                    val pm = packageManager
+                    val sigs = if (Build.VERSION.SDK_INT >= 28) {
+                        pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.apkContentsSigners
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                    }
+                    val md = MessageDigest.getInstance("SHA-1")
+                    val hex = md.digest(sigs[0].toByteArray()).joinToString(":") { "%%02X".format(it) }
+                    result.success(packageName + "|" + hex)
+                } catch (e: Exception) {
+                    result.error("ERR", e.message, null)
+                }
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+}
+""" % pkg
+    open(mains[0], 'w', encoding='utf-8').write(kotlin)
+    print('MainActivity patched:', pkg)
+else:
+    print('WARNING: MainActivity.kt not found')
+
 # ---------- Android manifest ----------
 mp = 'android/app/src/main/AndroidManifest.xml'
 m = open(mp, encoding='utf-8').read()

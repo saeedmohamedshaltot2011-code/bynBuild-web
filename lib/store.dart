@@ -176,7 +176,7 @@ class Store extends ChangeNotifier {
     reciterName = p.getString('rname') ?? '';
     lastPage = p.getInt('lastpage') ?? 1;
     readMode = p.getInt('rmode') ?? 1;
-    strict = (p.getInt('strict') ?? 1).clamp(0, 2);
+    strict = (p.getInt('strict2') ?? 0).clamp(0, 2);
     wirdOn = p.getBool('wirdon') ?? false;
     wirdManual = p.getBool('wmanual') ?? false;
     wirdPages = p.getInt('wpages') ?? 5;
@@ -247,7 +247,7 @@ class Store extends ChangeNotifier {
     p.setString('rname', reciterName);
     p.setInt('lastpage', lastPage);
     p.setInt('rmode', readMode);
-    p.setInt('strict', strict);
+    p.setInt('strict2', strict);
     p.setBool('wirdon', wirdOn);
     p.setBool('wmanual', wirdManual);
     p.setInt('wpages', wirdPages);

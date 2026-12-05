@@ -28,6 +28,8 @@ jobs:
         run: python3 tools/prepare_assets.py
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink
+      - name: Show APK signing SHA-1
+        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "Owner|SHA1" || true
       - uses: actions/upload-artifact@v4
         with:
           name: tasbih-apk

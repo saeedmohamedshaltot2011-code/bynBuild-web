@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -53,88 +54,215 @@ class AlignRes {
   AlignRes(this.st, this.said, this.end);
 }
 
-/// يحاذي الكلمات المسموعة مع الكلمات المتوقعة بدءًا من base (النهاية حرّة)
-AlignRes alignWords(List<TWord> e, int base, List<String> h, double okCut, double apCut) {
-  final n = h.length;
-  final m = min(e.length - base, n + 40);
-  if (n == 0 || m <= 0) return AlignRes(const [], const [], 0);
-  const ins = 0.9, del = 1.0, poor = 1.2;
-  final cost = List.generate(n + 1, (_) => List<double>.filled(m + 1, 1e9));
-  final bp = List.generate(n + 1, (_) => List<int>.filled(m + 1, 0));
-  cost[0][0] = 0;
-  for (var i = 0; i <= n; i++) {
+/// محاذاة على مستوى الحروف (لا تتأثر بدمج الكلمات أو تقسيمها أو اختلاف الإملاء)
+/// مع تخطّي/إدراج كلمات كاملة بتكلفة أقل. base: أول كلمة متوقعة. free: يسمح بالبدء من أي كلمة.
+AlignRes alignWords(List<TWord> e, int base, List<String> h, double okCut, double apCut,
+    {bool free = false}) {
+  var toks = h;
+  var total = 0;
+  for (final x in toks) {
+    total += skelOf(x).length;
+  }
+  while (total > 700 && toks.length > 1) {
+    total -= skelOf(toks.first).length;
+    toks = toks.sublist(1);
+  }
+  final hc = <int>[];
+  final hw = <int>[];
+  final tokEnd = <int, int>{};
+  for (var t = 0; t < toks.length; t++) {
+    final s = skelOf(toks[t]);
+    final st = hc.length;
+    for (final u in s.codeUnits) {
+      hc.add(u);
+      hw.add(t);
+    }
+    if (s.isNotEmpty) tokEnd[hc.length] = st;
+  }
+  final n = hc.length;
+  if (n == 0 || base >= e.length) return AlignRes(const [], const [], 0);
+
+  final ec = <int>[];
+  final starts = <int>[];
+  final wEnd = <int, int>{};
+  final limit = n * 2 + 60;
+  for (var w = base; w < e.length && ec.length < limit; w++) {
+    final s = ec.length;
+    starts.add(s);
+    ec.addAll(e[w].skel.codeUnits);
+    wEnd[ec.length] = s;
+  }
+  starts.add(ec.length);
+  final nw = starts.length - 1;
+  final m = ec.length;
+  final wStart = starts.sublist(0, nw).toSet();
+  final w1 = m + 1;
+  const inf = 1e9, ins = 1.0, del = 1.0, wskip = 0.55, wins = 0.6;
+  final cost = Float64List((n + 1) * w1)..fillRange(0, (n + 1) * w1, inf);
+  final bp = Uint8List((n + 1) * w1);
+
+  for (var j = 0; j <= m; j++) {
+    if (j == 0 || (free && wStart.contains(j))) cost[j] = 0;
+  }
+  for (var j = 1; j <= m; j++) {
+    var best = cost[j];
+    var b = bp[j];
+    final s = wEnd[j];
+    if (s != null) {
+      final v = cost[s] + wskip * (j - s);
+      if (v < best) {
+        best = v;
+        b = 4;
+      }
+    }
+    final v2 = cost[j - 1] + del;
+    if (v2 < best) {
+      best = v2;
+      b = 2;
+    }
+    cost[j] = best;
+    bp[j] = b;
+  }
+  for (var i = 1; i <= n; i++) {
+    final ro = i * w1, rp = (i - 1) * w1;
+    final ts = tokEnd[i];
     for (var j = 0; j <= m; j++) {
-      if (i == 0 && j == 0) continue;
-      var best = 1e9;
+      var best = inf;
       var b = 0;
-      if (i > 0 && j > 0) {
-        final sm = wordSim(e[base + j - 1], h[i - 1]);
-        final c = cost[i - 1][j - 1] + (sm >= apCut ? 1 - sm : poor);
-        if (c < best) {
-          best = c;
+      if (j > 0) {
+        final x = hc[i - 1], y = ec[j - 1];
+        final c = x == y ? 0.0 : (confPair(x, y) ? 0.4 : 1.0);
+        final v = cost[rp + j - 1] + c;
+        if (v < best) {
+          best = v;
           b = 0;
         }
       }
-      if (i > 1 && j > 0) {
-        final sm = wordSim(e[base + j - 1], h[i - 2] + h[i - 1]);
-        if (sm >= okCut) {
-          final c = cost[i - 2][j - 1] + (1 - sm);
-          if (c < best) {
-            best = c;
-            b = 3;
-          }
-        }
+      var v = cost[rp + j] + ins;
+      if (v < best) {
+        best = v;
+        b = 1;
       }
-      if (i > 0) {
-        final c = cost[i - 1][j] + ins;
-        if (c < best) {
-          best = c;
-          b = 1;
+      if (ts != null) {
+        v = cost[ts * w1 + j] + wins * (i - ts);
+        if (v < best) {
+          best = v;
+          b = 5;
         }
       }
       if (j > 0) {
-        final c = cost[i][j - 1] + del;
-        if (c < best) {
-          best = c;
+        v = cost[ro + j - 1] + del;
+        if (v < best) {
+          best = v;
           b = 2;
         }
+        final s = wEnd[j];
+        if (s != null) {
+          v = cost[ro + s] + wskip * (j - s);
+          if (v < best) {
+            best = v;
+            b = 4;
+          }
+        }
       }
-      cost[i][j] = best;
-      bp[i][j] = b;
+      cost[ro + j] = best;
+      bp[ro + j] = b;
     }
   }
-  var bj = 0;
-  var bc = 1e9;
+  var js = 0;
+  var bc = inf;
   for (var j = 0; j <= m; j++) {
-    if (cost[n][j] <= bc + 1e-9) {
-      if (cost[n][j] < bc) bc = cost[n][j];
-      bj = j;
+    final c = cost[n * w1 + j];
+    if (c <= bc + 1e-9) {
+      if (c < bc) bc = c;
+      js = j;
     }
   }
-  final st = List<WS>.filled(bj, WS.missed);
-  final said = List<String?>.filled(bj, null);
-  var i = n, j = bj;
-  WS grade(double sm) => sm >= okCut ? WS.correct : (sm >= apCut ? WS.approx : WS.wrong);
+  final status = List<int>.filled(js, 0); // 0 محذوفة، 1 مطابقة، 2 متقاربة، 3 مختلفة
+  final hat = List<int>.filled(js, -1);
+  var i = n, j = js;
   while (i > 0 || j > 0) {
-    final b = bp[i][j];
-    if (b == 0) {
-      st[j - 1] = grade(wordSim(e[base + j - 1], h[i - 1]));
-      said[j - 1] = h[i - 1];
+    final b = bp[i * w1 + j];
+    if (b == 0 && i > 0 && j > 0) {
+      final x = hc[i - 1], y = ec[j - 1];
+      status[j - 1] = x == y ? 1 : (confPair(x, y) ? 2 : 3);
+      hat[j - 1] = i - 1;
       i--;
-      j--;
-    } else if (b == 3) {
-      st[j - 1] = grade(wordSim(e[base + j - 1], h[i - 2] + h[i - 1]));
-      said[j - 1] = '${h[i - 2]} ${h[i - 1]}';
-      i -= 2;
       j--;
     } else if (b == 1) {
       i--;
-    } else {
-      st[j - 1] = WS.missed;
+    } else if (b == 5) {
+      i = tokEnd[i]!;
+    } else if (b == 4) {
+      final s = wEnd[j]!;
+      for (var x = s; x < j; x++) {
+        status[x] = 0;
+      }
+      j = s;
+    } else if (j > 0) {
+      status[j - 1] = 0;
       j--;
+    } else {
+      i--;
     }
   }
-  return AlignRes(st, said, bj);
+  var matched = 0;
+  for (final s in status) {
+    if (s == 1 || s == 2) matched++;
+  }
+  // كلام لا يشبه النص إطلاقًا: نتجاهله بدل أن نعلّم الكلمات خطأً
+  if (matched < 0.5 * n && !(matched >= 4 && matched >= 0.4 * n)) {
+    return AlignRes(const [], const [], 0);
+  }
+  final st = <WS>[];
+  final said = <String?>[];
+  var end = 0;
+  var decided = true;
+  for (var k = 0; k < nw; k++) {
+    final s = starts[k], en = starts[k + 1];
+    if (s >= js) break;
+    final ln = en - s;
+    if (en > js) {
+      st.add(WS.pending);
+      said.add(null);
+      decided = false;
+      continue;
+    }
+    var cnt = 0.0;
+    var aligned = 0;
+    for (var x = s; x < en; x++) {
+      if (status[x] == 1) {
+        cnt += 1;
+      } else if (status[x] == 2) {
+        cnt += 0.8;
+      }
+      if (status[x] != 0) aligned++;
+    }
+    final sc = ln == 0 ? 1.0 : cnt / ln;
+    WS v;
+    if (sc >= okCut) {
+      v = WS.correct;
+    } else if (sc >= apCut) {
+      v = WS.approx;
+    } else if (aligned >= 0.4 * ln) {
+      v = WS.wrong;
+    } else {
+      v = WS.missed;
+    }
+    String? sd;
+    if (v == WS.wrong) {
+      for (var x = s; x < en; x++) {
+        if (hat[x] >= 0) {
+          sd = toks[hw[hat[x]]];
+          break;
+        }
+      }
+    }
+    st.add(v);
+    said.add(sd);
+    if (decided) end++;
+  }
+  return AlignRes(st, said, end);
 }
 
 // ====================== الشاشة ======================
@@ -159,6 +287,7 @@ class _TasmeePageState extends State<TasmeePage> {
   String? localeId, error, hintText;
   int from = 0, to = 0, opt = 1, cursor = 0, base = 0, sid = 0, fails = 0, lead = 0;
   double level = 0;
+  int? failAyah;
   String heard = '';
   List<String> alts = [];
   Timer? hintTimer;
@@ -167,8 +296,8 @@ class _TasmeePageState extends State<TasmeePage> {
   final Map<int, GlobalKey> keys = {};
   final Set<int> fb = {};
 
-  double get okCut => const [0.72, 0.8, 0.9][widget.s.strict];
-  double get apCut => const [0.5, 0.6, 0.7][widget.s.strict];
+  double get okCut => const [0.7, 0.78, 0.88][widget.s.strict];
+  double get apCut => const [0.45, 0.55, 0.65][widget.s.strict];
 
   @override
   void initState() {
@@ -225,6 +354,7 @@ class _TasmeePageState extends State<TasmeePage> {
   Future<void> _stopAll() async {
     active = false;
     sessionOn = false;
+    failAyah = null;
     sid++;
     try {
       await stt.cancel();
@@ -259,7 +389,7 @@ class _TasmeePageState extends State<TasmeePage> {
         onStatus: (st) {
           if (mounted && sessionOn && (st == 'done' || st == 'notListening')) {
             final id = sid;
-            Future.delayed(const Duration(milliseconds: 500), () {
+            Future.delayed(const Duration(milliseconds: 800), () {
               if (id == sid) _endSession();
             });
           }
@@ -288,17 +418,17 @@ class _TasmeePageState extends State<TasmeePage> {
       words[k].st = WS.pending;
       words[k].said = null;
     }
-    for (var k = 0; k < a.end; k++) {
+    for (var k = 0; k < a.st.length; k++) {
       words[b + k].st = a.st[k];
       words[b + k].said = a.said[k];
     }
     // بدء تلقائي: إن بدأ القارئ من منتصف المقطع لا نحاسبه على ما قبله
     if (b == 0) {
       var k = 0;
-      while (k < a.end && a.st[k] == WS.missed) {
+      while (k < a.st.length && a.st[k] == WS.missed) {
         k++;
       }
-      if (k >= 3 && k < a.end) {
+      if (k >= 3 && k < a.st.length) {
         for (var i = 0; i < k; i++) {
           words[i].st = WS.pending;
           words[i].said = null;
@@ -316,14 +446,15 @@ class _TasmeePageState extends State<TasmeePage> {
     AlignRes? best;
     var bq = -1e9;
     for (final c in cands) {
-      final a = alignWords(words, b, _toks(c), okCut, apCut);
+      final a = alignWords(words, b, _toks(c), okCut, apCut, free: b == 0);
       var q = 0.0;
       for (final s in a.st) {
         q += switch (s) {
           WS.correct => 1.0,
           WS.approx => 0.7,
           WS.wrong => -0.2,
-          _ => -0.5,
+          WS.missed => -0.3,
+          _ => 0.0,
         };
       }
       if (q > bq || (q == bq && best != null && a.end > best.end)) {
@@ -368,6 +499,7 @@ class _TasmeePageState extends State<TasmeePage> {
     base = cursor;
     heard = '';
     alts = [];
+    failAyah = null;
     setState(() => error = null);
     try {
       await stt.listen(
@@ -383,7 +515,7 @@ class _TasmeePageState extends State<TasmeePage> {
         },
         localeId: localeId,
         listenFor: const Duration(minutes: 2),
-        pauseFor: const Duration(seconds: 8),
+        pauseFor: const Duration(seconds: 10),
         listenOptions: SpeechListenOptions(
           partialResults: true,
           listenMode: ListenMode.dictation,
@@ -403,11 +535,17 @@ class _TasmeePageState extends State<TasmeePage> {
     if (heard.trim().isNotEmpty) {
       final a = _bestAlign(base);
       _apply(a, base);
-      if (a.end > 0) {
-        cursor = base + a.end;
+      // نثبّت التقدّم حتى آخر كلمة صحيحة فقط؛ ما بعدها يُعاد تقييمه في الجلسة التالية
+      var last = -1;
+      for (var k = 0; k < a.end; k++) {
+        if (a.st[k] == WS.correct || a.st[k] == WS.approx) last = k;
+      }
+      if (last >= 0) {
+        cursor = base + last + 1;
         fails = 0;
       } else {
         fails++;
+        if (words.isNotEmpty) failAyah = words[focusIndex].ayah;
       }
     } else {
       fails++;
@@ -423,7 +561,7 @@ class _TasmeePageState extends State<TasmeePage> {
     }
     if (fails >= 5) {
       active = false;
-      setState(() => error = 'لم أسمع شيئًا، تأكد من الميكروفون والاتصال ثم أعد المحاولة');
+      setState(() => error = 'لم أسمع شيئًا واضحًا، تأكد من الميكروفون والاتصال ثم أعد المحاولة');
       return;
     }
     Future.delayed(const Duration(milliseconds: 400), () {
@@ -533,6 +671,7 @@ class _TasmeePageState extends State<TasmeePage> {
       s += switch (w.st) {
         WS.correct => w.hinted ? 0.6 : 1.0,
         WS.approx => w.hinted ? 0.5 : 0.75,
+        WS.missed => 0.3,
         _ => 0.0,
       };
     }
@@ -769,7 +908,8 @@ class _TasmeePageState extends State<TasmeePage> {
     final skipped = ws.first.st == WS.pending && a < (words.isEmpty ? 0 : words[min(lead, words.length - 1)].ayah);
     final done = _done(a) && !skipped;
     final cur = active && words.isNotEmpty && words[focusIndex].ayah == a;
-    final g = done ? gradeOf(_score(a)) : '';
+    final failed = !done && failAyah == a;
+    final g = done ? gradeOf(_score(a)) : (failed ? 'إعادة' : '');
     return GestureDetector(
       onLongPress: () => _restartFrom(a),
       onTap: done ? () => _details(a) : null,
@@ -798,7 +938,7 @@ class _TasmeePageState extends State<TasmeePage> {
                             color: cs.onPrimaryContainer, fontWeight: FontWeight.bold)),
                   ),
                   const Spacer(),
-                  if (done)
+                  if (g.isNotEmpty)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                       decoration:

@@ -97,6 +97,9 @@ double lev(String a, String b) {
   return prev[b.length];
 }
 
+final Set<int> _confCodes = {for (final p in _conf) p.codeUnitAt(0) * 65536 + p.codeUnitAt(1)};
+bool confPair(int x, int y) => _confCodes.contains(x * 65536 + y);
+
 double strSim(String a, String b) {
   if (a == b) return 1;
   final m = max(a.length, b.length);
@@ -126,8 +129,8 @@ double matchScore(String expected, String heard) {
 }
 
 String gradeOf(double s) {
-  if (s < 0.55) return 'إعادة';
-  if (s < 0.72) return 'جيد';
-  if (s < 0.88) return 'جيد جدًا';
+  if (s < 0.5) return 'إعادة';
+  if (s < 0.7) return 'جيد';
+  if (s < 0.87) return 'جيد جدًا';
   return 'ممتاز';
 }
