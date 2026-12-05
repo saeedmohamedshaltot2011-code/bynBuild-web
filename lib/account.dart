@@ -1,0 +1,217 @@
+import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'store.dart';
+
+final GoogleSignIn googleSignIn = GoogleSignIn(scopes: ['email']);
+
+class LoginPage extends StatefulWidget {
+  final Store s;
+  const LoginPage(this.s, {super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  bool busy = false;
+  String? error;
+
+  Future<void> _signIn() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final acc = await googleSignIn.signIn();
+      if (acc != null) {
+        widget.s.set(() {
+          widget.s.signedIn = true;
+          widget.s.userName = acc.displayName ?? '';
+          widget.s.userEmail = acc.email;
+          widget.s.userPhoto = acc.photoUrl ?? '';
+        });
+      }
+    } catch (e) {
+      final m = e.toString();
+      error = 'تعذّر تسجيل الدخول. تأكد من الاتصال بالإنترنت ومن إعداد حساب Google للتطبيق.\n'
+          '${m.length > 110 ? m.substring(0, 110) : m}';
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [cs.primary, Color.alphaBlend(cs.tertiary.withAlpha(90), cs.primary), cs.surface],
+            stops: const [0, 0.45, 1],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              children: [
+                const Spacer(flex: 2),
+                Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withAlpha(35),
+                    border: Border.all(color: cs.tertiary, width: 2.5),
+                  ),
+                  child: const Icon(Icons.auto_stories, size: 56, color: Colors.white),
+                ),
+                const SizedBox(height: 22),
+                const Text('المسبحة الإلكترونية',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white)),
+                const SizedBox(height: 8),
+                Text('مسبحة وأذكار ومصحف وتفسير وتسميع',
+                    style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(220))),
+                const Spacer(flex: 3),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: cs.error)),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black87,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    ),
+                    onPressed: busy ? null : _signIn,
+                    icon: busy
+                        ? const SizedBox(
+                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Container(
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                                shape: BoxShape.circle, border: Border.all(color: Colors.black26)),
+                            child: const Text('G',
+                                style: TextStyle(
+                                    color: Color(0xFF4285F4),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16)),
+                          ),
+                    label: const Text('الدخول بحساب Google',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: busy ? null : () => widget.s.set(() => widget.s.skipped = true),
+                  child: Text('المتابعة بدون حساب', style: TextStyle(color: cs.onSurfaceVariant)),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AccountCard extends StatelessWidget {
+  final Store s;
+  const AccountCard(this.s, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final inn = s.signedIn;
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withAlpha(190),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.tertiary.withAlpha(140)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.account_circle_outlined, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Text('الحساب',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: cs.primary)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (inn)
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: cs.primaryContainer,
+                      backgroundImage: s.userPhoto.isNotEmpty ? NetworkImage(s.userPhoto) : null,
+                      child: s.userPhoto.isEmpty
+                          ? Text(s.userName.isEmpty ? '؟' : s.userName.substring(0, 1),
+                              style: TextStyle(fontSize: 22, color: cs.onPrimaryContainer))
+                          : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.userName.isEmpty ? 'مستخدم Google' : s.userName,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 2),
+                          Text(s.userEmail,
+                              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text('أنت تستخدم التطبيق بدون حساب.',
+                    style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              inn
+                  ? OutlinedButton.icon(
+                      onPressed: () async {
+                        try {
+                          await googleSignIn.signOut();
+                        } catch (_) {}
+                        s.set(() {
+                          s.signedIn = false;
+                          s.skipped = false;
+                          s.userName = '';
+                          s.userEmail = '';
+                          s.userPhoto = '';
+                        });
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: const Text('تسجيل الخروج'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => s.set(() => s.skipped = false),
+                      icon: const Icon(Icons.login),
+                      label: const Text('تسجيل الدخول بحساب Google'),
+                    ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

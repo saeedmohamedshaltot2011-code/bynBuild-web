@@ -6,6 +6,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'audio_ui.dart';
 import 'home.dart' show askText;
 import 'quran.dart';
+import 'reciters.dart';
 import 'store.dart';
 
 // ====================== محرّك المطابقة ======================
@@ -156,12 +157,15 @@ class _TasmeePageState extends State<TasmeePage> {
   final ScrollController sc = ScrollController();
   bool ready = false, active = false, sessionOn = false, revealAll = false;
   String? localeId, error, hintText;
-  int from = 0, to = 0, opt = 1, cursor = 0, base = 0, sid = 0, fails = 0;
+  int from = 0, to = 0, opt = 1, cursor = 0, base = 0, sid = 0, fails = 0, lead = 0;
+  double level = 0;
   String heard = '';
+  List<String> alts = [];
   Timer? hintTimer;
   late List<TWord> words;
   final Map<int, List<TWord>> byAyah = {};
   final Map<int, GlobalKey> keys = {};
+  final Set<int> fb = {};
 
   double get okCut => const [0.72, 0.8, 0.9][widget.s.strict];
   double get apCut => const [0.5, 0.6, 0.7][widget.s.strict];
@@ -178,6 +182,7 @@ class _TasmeePageState extends State<TasmeePage> {
   void dispose() {
     active = false;
     stt.cancel();
+    aplayer.stop();
     hintTimer?.cancel();
     sc.dispose();
     super.dispose();
@@ -200,6 +205,7 @@ class _TasmeePageState extends State<TasmeePage> {
     words = buildWords(widget.surah, from, to);
     byAyah.clear();
     keys.clear();
+    fb.clear();
     for (var a = from; a <= to; a++) {
       byAyah[a] = [];
       keys[a] = GlobalKey();
@@ -209,7 +215,9 @@ class _TasmeePageState extends State<TasmeePage> {
     }
     cursor = 0;
     base = 0;
+    lead = 0;
     heard = '';
+    alts = [];
     revealAll = false;
     error = null;
   }
@@ -284,10 +292,50 @@ class _TasmeePageState extends State<TasmeePage> {
       words[b + k].st = a.st[k];
       words[b + k].said = a.said[k];
     }
+    // بدء تلقائي: إن بدأ القارئ من منتصف المقطع لا نحاسبه على ما قبله
+    if (b == 0) {
+      var k = 0;
+      while (k < a.end && a.st[k] == WS.missed) {
+        k++;
+      }
+      if (k >= 3 && k < a.end) {
+        for (var i = 0; i < k; i++) {
+          words[i].st = WS.pending;
+          words[i].said = null;
+        }
+        lead = k;
+      } else {
+        lead = 0;
+      }
+    }
+  }
+
+  /// يختار أفضل مطابقة بين النص الأول والبدائل التي يقدّمها المتعرّف على الصوت
+  AlignRes _bestAlign(int b) {
+    final cands = <String>{heard, ...alts}.where((x) => x.trim().isNotEmpty).toList();
+    AlignRes? best;
+    var bq = -1e9;
+    for (final c in cands) {
+      final a = alignWords(words, b, _toks(c), okCut, apCut);
+      var q = 0.0;
+      for (final s in a.st) {
+        q += switch (s) {
+          WS.correct => 1.0,
+          WS.approx => 0.7,
+          WS.wrong => -0.2,
+          _ => -0.5,
+        };
+      }
+      if (q > bq || (q == bq && best != null && a.end > best.end)) {
+        best = a;
+        bq = q;
+      }
+    }
+    return best ?? AlignRes(const [], const [], 0);
   }
 
   int get focusIndex {
-    final k = words.indexWhere((w) => w.st == WS.pending);
+    final k = words.indexWhere((w) => w.st == WS.pending, min(lead, words.length));
     return k < 0 ? words.length - 1 : k;
   }
 
@@ -302,8 +350,7 @@ class _TasmeePageState extends State<TasmeePage> {
   }
 
   void _preview() {
-    final h = _toks(heard);
-    _apply(alignWords(words, base, h, okCut, apCut), base);
+    _apply(_bestAlign(base), base);
     if (mounted) setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _scroll());
   }
@@ -315,18 +362,24 @@ class _TasmeePageState extends State<TasmeePage> {
       return;
     }
     if (!mounted || !active) return;
+    await aplayer.stop();
     sid++;
     sessionOn = true;
     base = cursor;
     heard = '';
+    alts = [];
     setState(() => error = null);
     try {
       await stt.listen(
         onResult: (r) {
           if (!mounted || !sessionOn) return;
           heard = r.recognizedWords;
+          alts = r.alternates.map((x) => x.recognizedWords).toList();
           _preview();
           if (r.finalResult) _endSession();
+        },
+        onSoundLevelChange: (l) {
+          if (mounted && (l - level).abs() > 0.8) setState(() => level = l);
         },
         localeId: localeId,
         listenFor: const Duration(minutes: 2),
@@ -347,9 +400,8 @@ class _TasmeePageState extends State<TasmeePage> {
   void _endSession() {
     if (!sessionOn) return;
     sessionOn = false;
-    final h = _toks(heard);
-    if (h.isNotEmpty) {
-      final a = alignWords(words, base, h, okCut, apCut);
+    if (heard.trim().isNotEmpty) {
+      final a = _bestAlign(base);
       _apply(a, base);
       if (a.end > 0) {
         cursor = base + a.end;
@@ -360,6 +412,8 @@ class _TasmeePageState extends State<TasmeePage> {
     } else {
       fails++;
     }
+    level = 0;
+    _feedback();
     if (!mounted) return;
     setState(() {});
     if (!active) return;
@@ -375,6 +429,24 @@ class _TasmeePageState extends State<TasmeePage> {
     Future.delayed(const Duration(milliseconds: 400), () {
       if (mounted && active && !sessionOn) _session();
     });
+  }
+
+  /// صوت واهتزاز عند اكتمال كل آية (مرة واحدة)
+  void _feedback() {
+    for (var a = from; a <= to; a++) {
+      if (fb.contains(a) || !_done(a) || (byAyah[a] ?? []).every((w) => w.st == WS.pending)) {
+        continue;
+      }
+      // لا نكافئ آية تخطّاها البدء التلقائي
+      if (byAyah[a]!.first.st == WS.pending) continue;
+      fb.add(a);
+      final g = gradeOf(_score(a));
+      final s = widget.s;
+      if (s.soundOn && (g == 'ممتاز' || g == 'جيد جدًا')) s.sfx.complete(s.volume);
+      if (s.haptic) {
+        g == 'ممتاز' ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+      }
+    }
   }
 
   Future<void> _toggle() async {
@@ -410,7 +482,7 @@ class _TasmeePageState extends State<TasmeePage> {
   }
 
   void _hint() {
-    final k = words.indexWhere((w) => w.st == WS.pending);
+    final k = words.indexWhere((w) => w.st == WS.pending, min(lead, words.length));
     if (k < 0) return;
     words[k].hinted = true;
     hintText = words[k].text;
@@ -419,6 +491,12 @@ class _TasmeePageState extends State<TasmeePage> {
       if (mounted) setState(() => hintText = null);
     });
     setState(() {});
+  }
+
+  Future<void> _listenFirst() async {
+    if (active) await _toggle();
+    final a = words.isEmpty ? from : words[focusIndex].ayah;
+    await startAyahAudio(widget.s, widget.surah, a, a + 1);
   }
 
   Future<void> _restartFrom(int ayah) async {
@@ -430,8 +508,10 @@ class _TasmeePageState extends State<TasmeePage> {
       words[i].said = null;
       words[i].hinted = false;
     }
+    fb.removeWhere((a) => a >= ayah);
     cursor = k;
     base = k;
+    lead = min(lead, k);
     heard = '';
     error = null;
     if (mounted) setState(() {});
@@ -474,8 +554,83 @@ class _TasmeePageState extends State<TasmeePage> {
     }
   }
 
+  int get _mistakes => words.where((w) => w.st == WS.wrong || w.st == WS.missed).length;
+
+  /// تفاصيل آية: الكلمات الخاطئة وما سُمع بدلًا منها
+  void _details(int a) {
+    final ws = (byAyah[a] ?? []).where((w) => w.st == WS.wrong || w.st == WS.missed).toList();
+    final g = gradeOf(_score(a));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                decoration:
+                    BoxDecoration(color: _gc(g), borderRadius: BorderRadius.circular(20)),
+                child: Text('${widget.surah.name} • آية ${ar(a + 1)} • $g',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 12),
+              if (ws.isEmpty)
+                const Text('لا أخطاء في هذه الآية، أحسنت!')
+              else
+                for (final w in ws)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(w.st == WS.missed ? Icons.remove_circle_outline : Icons.close,
+                        color: Colors.red.shade600),
+                    title: Text(w.text,
+                        style: const TextStyle(fontFamily: quranFont, fontSize: 22)),
+                    subtitle: Text(w.st == WS.missed
+                        ? 'لم تُقرأ'
+                        : ((w.said ?? '').isEmpty ? 'قُرئت بشكل مختلف' : 'سُمعت: ${w.said}')),
+                  ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        startAyahAudio(widget.s, widget.surah, a, a + 1);
+                      },
+                      icon: const Icon(Icons.headphones_outlined),
+                      label: const Text('استمع للآية'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        await _restartFrom(a);
+                        _toggle();
+                      },
+                      icon: const Icon(Icons.replay),
+                      label: const Text('أعد من هنا'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _summary() {
-    final ays = [for (var a = from; a <= to; a++) if (_done(a)) a];
+    final ays = [
+      for (var a = from; a <= to; a++)
+        if (_done(a) && byAyah[a]!.first.st != WS.pending) a
+    ];
     if (ays.isEmpty || !mounted) return;
     final grades = {for (final a in ays) a: gradeOf(_score(a))};
     final cnt = {'ممتاز': 0, 'جيد جدًا': 0, 'جيد': 0, 'إعادة': 0};
@@ -483,8 +638,10 @@ class _TasmeePageState extends State<TasmeePage> {
       cnt[g] = cnt[g]! + 1;
     }
     final avg = ays.map(_score).reduce((x, y) => x + y) / ays.length;
-    final weak = [for (final a in ays) if (grades[a] == 'إعادة') a];
-    final total = to - from + 1;
+    final weak = [
+      for (final a in ays)
+        if (grades[a] == 'إعادة') a
+    ];
     final overall = gradeOf(avg);
     showModalBottomSheet(
       context: context,
@@ -498,12 +655,15 @@ class _TasmeePageState extends State<TasmeePage> {
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
-                decoration: BoxDecoration(color: _gc(overall), borderRadius: BorderRadius.circular(30)),
+                decoration:
+                    BoxDecoration(color: _gc(overall), borderRadius: BorderRadius.circular(30)),
                 child: Text(overall,
-                    style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
               ),
               const SizedBox(height: 8),
-              Text('نسبة الإتقان ${ar((avg * 100).round())}٪ • ${ar(ays.length)} من ${ar(total)} آية'),
+              Text(
+                  'نسبة الإتقان ${ar((avg * 100).round())}٪ • ${ar(ays.length)} آية • ${ar(_mistakes)} خطأ'),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
@@ -606,47 +766,53 @@ class _TasmeePageState extends State<TasmeePage> {
 
   Widget _ayahCard(int a, ColorScheme cs) {
     final ws = byAyah[a]!;
-    final done = _done(a);
+    final skipped = ws.first.st == WS.pending && a < (words.isEmpty ? 0 : words[min(lead, words.length - 1)].ayah);
+    final done = _done(a) && !skipped;
     final cur = active && words.isNotEmpty && words[focusIndex].ayah == a;
     final g = done ? gradeOf(_score(a)) : '';
     return GestureDetector(
       onLongPress: () => _restartFrom(a),
-      child: Container(
-        key: keys[a],
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest.withAlpha(cur ? 230 : 150),
-          borderRadius: BorderRadius.circular(20),
-          border: cur ? Border.all(color: cs.primary, width: 2) : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  decoration: BoxDecoration(
-                      color: cs.primaryContainer, borderRadius: BorderRadius.circular(10)),
-                  child: Text('﴿${ar(a + 1)}﴾',
-                      style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold)),
-                ),
-                const Spacer(),
-                if (done)
+      onTap: done ? () => _details(a) : null,
+      child: Opacity(
+        opacity: skipped ? 0.45 : 1,
+        child: Container(
+          key: keys[a],
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withAlpha(cur ? 230 : 150),
+            borderRadius: BorderRadius.circular(20),
+            border: cur ? Border.all(color: cs.primary, width: 2) : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                    decoration:
-                        BoxDecoration(color: _gc(g), borderRadius: BorderRadius.circular(16)),
-                    child: Text(g,
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    decoration: BoxDecoration(
+                        color: cs.primaryContainer, borderRadius: BorderRadius.circular(10)),
+                    child: Text('﴿${ar(a + 1)}﴾',
+                        style: TextStyle(
+                            color: cs.onPrimaryContainer, fontWeight: FontWeight.bold)),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, children: [for (final w in ws) _word(w, cs)]),
-          ],
+                  const Spacer(),
+                  if (done)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      decoration:
+                          BoxDecoration(color: _gc(g), borderRadius: BorderRadius.circular(16)),
+                      child: Text(g,
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, children: [for (final w in ws) _word(w, cs)]),
+            ],
+          ),
         ),
       ),
     );
@@ -656,6 +822,7 @@ class _TasmeePageState extends State<TasmeePage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final doneWords = words.where((w) => w.st != WS.pending).length;
+    final ring = 92.0 + (level.clamp(0, 12)) * 3.5;
     return Scaffold(
       appBar: AppBar(
         title: Text('تسميع • ${widget.surah.name}', style: const TextStyle(fontSize: 17)),
@@ -681,8 +848,8 @@ class _TasmeePageState extends State<TasmeePage> {
                     avatar: const Icon(Icons.flag_outlined, size: 18),
                     label: Text('من الآية ${ar(from + 1)}'),
                     onPressed: () async {
-                      final v = await askText(
-                          context, 'ابدأ من الآية', 'من ١ إلى ${ar(widget.surah.ayahs.length)}',
+                      final v = await askText(context, 'ابدأ من الآية',
+                          'من ١ إلى ${ar(widget.surah.ayahs.length)}',
                           number: true);
                       final n = int.tryParse(v ?? '');
                       if (n != null && n >= 1 && n <= widget.surah.ayahs.length) {
@@ -714,11 +881,12 @@ class _TasmeePageState extends State<TasmeePage> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text('الكلمات: ${ar(doneWords)} من ${ar(words.length)}',
+                      Text(
+                          'الكلمات: ${ar(doneWords)} من ${ar(words.length)} • الأخطاء: ${ar(_mistakes)}',
                           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                       const Spacer(),
-                      Text('اضغط مطولًا على آية للبدء منها',
-                          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                      Text('اضغط على آية لتفاصيلها • مطولًا للبدء منها',
+                          style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
                     ],
                   ),
                 ],
@@ -731,6 +899,28 @@ class _TasmeePageState extends State<TasmeePage> {
                 itemCount: to - from + 1,
                 itemBuilder: (_, i) => _ayahCard(from + i, cs),
               ),
+            ),
+            ListenableBuilder(
+              listenable: aplayer,
+              builder: (context, _) => aplayer.active
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.graphic_eq, color: cs.primary, size: 18),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text('تُسمَع الآية ${ar(aplayer.ayah + 1)} بصوت ${aplayer.name}',
+                                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                          ),
+                          IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: aplayer.stop,
+                              icon: const Icon(Icons.close, size: 18)),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
             if (hintText != null)
               Container(
@@ -758,10 +948,18 @@ class _TasmeePageState extends State<TasmeePage> {
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton.filledTonal(
+                          onPressed: _listenFirst, icon: const Icon(Icons.headphones_outlined)),
+                      const Text('استمع', style: TextStyle(fontSize: 11)),
+                    ],
+                  ),
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -773,14 +971,31 @@ class _TasmeePageState extends State<TasmeePage> {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      FloatingActionButton.large(
-                        onPressed: _toggle,
-                        backgroundColor: active ? cs.error : cs.primary,
-                        foregroundColor: active ? cs.onError : cs.onPrimary,
-                        child: Icon(active ? Icons.stop : Icons.mic, size: 38),
+                      SizedBox(
+                        width: 120,
+                        height: 112,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              width: active ? ring : 0,
+                              height: active ? ring : 0,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: cs.error.withAlpha(45),
+                              ),
+                            ),
+                            FloatingActionButton.large(
+                              onPressed: _toggle,
+                              backgroundColor: active ? cs.error : cs.primary,
+                              foregroundColor: active ? cs.onError : cs.onPrimary,
+                              child: Icon(active ? Icons.stop : Icons.mic, size: 38),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(active ? 'جارٍ الاستماع… اضغط للإيقاف' : 'ابدأ التسميع',
+                      Text(active ? 'جارٍ الاستماع…' : 'ابدأ التسميع',
                           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                     ],
                   ),
@@ -790,6 +1005,17 @@ class _TasmeePageState extends State<TasmeePage> {
                       IconButton.filledTonal(
                           onPressed: () => _reset(), icon: const Icon(Icons.replay)),
                       const Text('من البداية', style: TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton.filledTonal(
+                          onPressed: () {
+                            _summary();
+                          },
+                          icon: const Icon(Icons.fact_check_outlined)),
+                      const Text('النتيجة', style: TextStyle(fontSize: 11)),
                     ],
                   ),
                 ],

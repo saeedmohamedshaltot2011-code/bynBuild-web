@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'audio_ui.dart';
+import 'gen_flags.dart';
 import 'home.dart' show askText;
 import 'mushaf_page.dart';
 import 'quran.dart';
@@ -285,9 +286,40 @@ class QuranReader extends StatefulWidget {
 
 class _QuranReaderState extends State<QuranReader> {
   int? sel;
+  late final List<GlobalKey> keys;
+  int _last = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    keys = List.generate(widget.surah.ayahs.length, (_) => GlobalKey());
+    aplayer.addListener(_onAudio);
+  }
+
+  @override
+  void dispose() {
+    aplayer.removeListener(_onAudio);
+    super.dispose();
+  }
+
+  void _onAudio() {
+    if (!mounted) return;
+    if (aplayer.active && aplayer.surah == widget.surah.n && aplayer.ayah != _last) {
+      _last = aplayer.ayah;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = keys[aplayer.ayah].currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(ctx,
+              duration: const Duration(milliseconds: 350), alignment: 0.2);
+        }
+      });
+    }
+    setState(() {});
+  }
 
   void _tasmee() {
     qplayer.stop();
+    aplayer.stop();
     Navigator.push(context,
         MaterialPageRoute(builder: (_) => TasmeePage(widget.s, widget.surah, sel ?? 0)));
   }
@@ -298,6 +330,7 @@ class _QuranReaderState extends State<QuranReader> {
     final sr = widget.surah;
     final s = widget.s;
     final bsm = sr.n != 1 && sr.n != 9;
+    final playing = aplayer.active && aplayer.surah == sr.n ? aplayer.ayah : -1;
     return Scaffold(
       appBar: AppBar(
         title: Text(sr.name),
@@ -306,19 +339,19 @@ class _QuranReaderState extends State<QuranReader> {
           IconButton(
               tooltip: 'القرّاء',
               icon: const Icon(Icons.record_voice_over_outlined),
-              onPressed: () => Navigator.push(
-                  context, MaterialPageRoute(builder: (_) => ReciterPage(s)))),
+              onPressed: () =>
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => ReciterPage(s)))),
           IconButton(tooltip: 'تسميع', icon: const Icon(Icons.mic_none), onPressed: _tasmee),
         ],
       ),
-      body: ListView.builder(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: sr.ayahs.length + 1,
-        itemBuilder: (_, i) {
-          if (i == 0) {
-            return Container(
+        child: Column(
+          children: [
+            Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+              width: double.infinity,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topRight,
@@ -326,6 +359,7 @@ class _QuranReaderState extends State<QuranReader> {
                   colors: [cs.primary, Color.alphaBlend(cs.tertiary.withAlpha(110), cs.primary)],
                 ),
                 borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: cs.tertiary, width: 1.5),
               ),
               child: Column(
                 children: [
@@ -345,73 +379,88 @@ class _QuranReaderState extends State<QuranReader> {
                   ],
                 ],
               ),
-            );
-          }
-          final idx = i - 1;
-          final a = sr.ayahs[idx];
-          final selected = sel == idx;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            decoration: BoxDecoration(
-              color: selected ? cs.primaryContainer.withAlpha(150) : Colors.transparent,
-              borderRadius: BorderRadius.circular(16),
             ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() => sel = selected ? null : idx),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: a.text),
-                        TextSpan(
-                          text: ' ﴿${ar(idx + 1)}﴾',
-                          style: TextStyle(color: cs.primary, fontSize: 22 * s.textScale),
+            for (var idx = 0; idx < sr.ayahs.length; idx++)
+              Container(
+                key: keys[idx],
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: BoxDecoration(
+                  color: playing == idx
+                      ? cs.tertiary.withAlpha(55)
+                      : (sel == idx ? cs.primaryContainer.withAlpha(150) : Colors.transparent),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => setState(() => sel = sel == idx ? null : idx),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: sr.ayahs[idx].text),
+                            TextSpan(
+                              text: hasQuranFont ? ' \u06DD${ar(idx + 1)}' : ' ﴿${ar(idx + 1)}﴾',
+                              style: TextStyle(
+                                  color: cs.tertiary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22 * s.textScale),
+                            ),
+                          ]),
+                          textAlign: TextAlign.justify,
+                          style: TextStyle(
+                              fontFamily: quranFont,
+                              fontSize: 26 * s.textScale,
+                              height: 2.0,
+                              color: cs.onSurface),
                         ),
-                      ]),
-                      textAlign: TextAlign.justify,
-                      style: TextStyle(
-                          fontFamily: quranFont,
-                          fontSize: 26 * s.textScale,
-                          height: 2.0,
-                          color: cs.onSurface),
+                        if (sel == idx)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => startAyahAudio(s, sr, idx, sr.ayahs.length),
+                                icon: const Icon(Icons.play_circle_outline),
+                                label: const Text('استماع من هنا'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => startAyahAudio(s, sr, idx, idx + 1),
+                                icon: const Icon(Icons.repeat_one),
+                                label: const Text('هذه الآية فقط'),
+                              ),
+                              TextButton.icon(
+                                onPressed: _tasmee,
+                                icon: const Icon(Icons.mic_none),
+                                label: const Text('تسميع من هنا'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => TafsirPage(s, sr, idx))),
+                                icon: const Icon(Icons.menu_book_outlined),
+                                label: const Text('تفسير'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: sr.ayahs[idx].text));
+                                  snack(context, 'تم نسخ الآية');
+                                },
+                                icon: const Icon(Icons.copy),
+                                label: const Text('نسخ'),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
-                    if (selected)
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          TextButton.icon(
-                            onPressed: _tasmee,
-                            icon: const Icon(Icons.mic_none),
-                            label: const Text('تسميع من هنا'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => TafsirPage(s, sr, idx))),
-                            icon: const Icon(Icons.menu_book_outlined),
-                            label: const Text('تفسير'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: a.text));
-                              snack(context, 'تم نسخ الآية');
-                            },
-                            icon: const Icon(Icons.copy),
-                            label: const Text('نسخ'),
-                          ),
-                        ],
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+          ],
+        ),
       ),
-      bottomNavigationBar: PlayerBar(s, sr),
+      bottomNavigationBar: BottomPlayer(s, sr),
     );
   }
 }

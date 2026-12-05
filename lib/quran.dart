@@ -18,6 +18,7 @@ class Surah {
 
 class QuranData {
   static List<Surah>? _mem;
+  static List<Surah>? get cached => _mem;
 
   static Future<List<Surah>> load() async {
     if (_mem != null) return _mem!;
@@ -72,16 +73,23 @@ String norm(String s) {
   return t.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-int lev(String a, String b) {
+const _conf = {
+  'سص', 'صس', 'ضد', 'دض', 'طت', 'تط', 'ظذ', 'ذظ', 'ذز', 'زذ', 'ثس', 'سث', 'ثت', 'تث',
+  'قك', 'كق', 'حه', 'هح', 'عا', 'اع', 'عء', 'ءع', 'ءا', 'اء', 'غع', 'عغ', 'ظض', 'ضظ', 'ثز', 'زث',
+};
+
+/// مسافة تحرير موزونة: الحروف المتقاربة نطقًا تكلّف أقل
+double lev(String a, String b) {
   if (a == b) return 0;
-  if (a.isEmpty) return b.length;
-  if (b.isEmpty) return a.length;
-  var prev = List<int>.generate(b.length + 1, (i) => i);
+  if (a.isEmpty) return b.length.toDouble();
+  if (b.isEmpty) return a.length.toDouble();
+  var prev = List<double>.generate(b.length + 1, (i) => i.toDouble());
   for (var i = 1; i <= a.length; i++) {
-    final cur = List<int>.filled(b.length + 1, 0);
-    cur[0] = i;
+    final cur = List<double>.filled(b.length + 1, 0);
+    cur[0] = i.toDouble();
     for (var j = 1; j <= b.length; j++) {
-      final c = a[i - 1] == b[j - 1] ? 0 : 1;
+      final x = a[i - 1], y = b[j - 1];
+      final c = x == y ? 0.0 : (_conf.contains('$x$y') ? 0.4 : 1.0);
       cur[j] = min(min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + c);
     }
     prev = cur;

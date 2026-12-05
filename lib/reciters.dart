@@ -105,6 +105,7 @@ class QuranPlayer extends ChangeNotifier {
   }
 
   Future<void> play(int n, String name, String server) async {
+    aplayer.stop();
     final base = server.endsWith('/') ? server : '$server/';
     final link = '$base${n.toString().padLeft(3, '0')}.mp3';
     surah = n;
@@ -155,3 +156,157 @@ class QuranPlayer extends ChangeNotifier {
 }
 
 final QuranPlayer qplayer = QuranPlayer();
+
+class AyahReciter {
+  final String name, folder;
+  const AyahReciter(this.name, this.folder);
+}
+
+class AyahReciters {
+  static List<AyahReciter>? _mem;
+
+  static Future<List<AyahReciter>> load() async {
+    if (_mem != null) return _mem!;
+    try {
+      final raw = await rootBundle.loadString('assets/ayah_reciters.json');
+      final l = jsonDecode(raw) as List;
+      _mem = [for (final x in l) AyahReciter(x['name'] as String, x['folder'] as String)];
+      if (_mem!.isEmpty) throw StateError('empty');
+    } catch (_) {
+      _mem = const [AyahReciter('مشاري راشد العفاسي', 'Alafasy_128kbps')];
+    }
+    return _mem!;
+  }
+}
+
+/// تلاوة آية بآية (everyayah.com) مع تتبّع الآية الجارية
+class AyahPlayer extends ChangeNotifier {
+  final AudioPlayer _p = AudioPlayer();
+  bool active = false, playing = false, loading = false;
+  int surah = 0, ayah = 0, end = 0, repeatMode = 0, _rep = 0;
+  double rate = 1.0;
+  String folder = '', name = '';
+  String? error;
+
+  AyahPlayer() {
+    _p.onPlayerComplete.listen((_) => _done());
+    _p.onPlayerStateChanged.listen((st) {
+      playing = st == PlayerState.playing;
+      if (playing) loading = false;
+      notifyListeners();
+    });
+  }
+
+  String get _url =>
+      'https://everyayah.com/data/$folder/${surah.toString().padLeft(3, '0')}${(ayah + 1).toString().padLeft(3, '0')}.mp3';
+
+  Future<void> start(int s, int a, int endExclusive, String f, String n) async {
+    await qplayer.stop();
+    surah = s;
+    ayah = a;
+    end = endExclusive;
+    folder = f;
+    name = n;
+    active = true;
+    _rep = 0;
+    await _playCur();
+  }
+
+  Future<void> _playCur() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    final id = surah * 1000 + ayah;
+    try {
+      await _p.stop();
+      await _p.play(UrlSource(_url));
+      await _p.setPlaybackRate(rate);
+    } catch (_) {
+      _fail();
+      return;
+    }
+    Future.delayed(const Duration(seconds: 15), () {
+      if (loading && active && surah * 1000 + ayah == id) _fail();
+    });
+  }
+
+  void _fail() {
+    loading = false;
+    playing = false;
+    error = 'تعذّر تشغيل الآية، تأكد من اتصالك بالإنترنت';
+    notifyListeners();
+  }
+
+  void _done() {
+    if (!active) return;
+    if (repeatMode == 2 || (repeatMode == 1 && _rep < 2)) {
+      _rep++;
+      _playCur();
+      return;
+    }
+    _rep = 0;
+    if (ayah + 1 < end) {
+      ayah++;
+      _playCur();
+    } else {
+      active = false;
+      playing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> next() async {
+    if (ayah + 1 < end) {
+      ayah++;
+      _rep = 0;
+      await _playCur();
+    }
+  }
+
+  Future<void> prev() async {
+    if (ayah > 0) {
+      ayah--;
+      _rep = 0;
+      await _playCur();
+    }
+  }
+
+  Future<void> toggle() async {
+    if (playing) {
+      await _p.pause();
+    } else if (!loading) {
+      try {
+        await _p.resume();
+      } catch (_) {}
+    }
+  }
+
+  void cycleRepeat() {
+    repeatMode = (repeatMode + 1) % 3;
+    _rep = 0;
+    notifyListeners();
+  }
+
+  Future<void> cycleRate() async {
+    const rs = [1.0, 0.75, 1.25, 1.5];
+    final i = rs.indexOf(rate);
+    rate = rs[(i + 1) % rs.length];
+    try {
+      await _p.setPlaybackRate(rate);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    final was = active;
+    active = false;
+    playing = false;
+    loading = false;
+    try {
+      await _p.stop();
+    } catch (_) {}
+    if (was) notifyListeners();
+  }
+}
+
+final AyahPlayer aplayer = AyahPlayer();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'account.dart';
 import 'settings.dart';
 import 'store.dart';
 
@@ -18,6 +19,8 @@ class MorePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          AccountCard(s),
+          const SizedBox(height: 14),
           const _Contact(
             icon: Icons.support_agent,
             title: 'دعم التطبيق',
@@ -38,7 +41,7 @@ class MorePage extends StatelessWidget {
                 context, MaterialPageRoute(builder: (_) => SettingsPage(s))),
           ),
           const SizedBox(height: 10),
-          const _Tile(Icons.info_outline, 'عن التطبيق', 'المسبحة الإلكترونية • الإصدار 1.4.0', null),
+          const _Tile(Icons.info_outline, 'عن التطبيق', 'المسبحة الإلكترونية • الإصدار 1.5.0', null),
         ],
       ),
     );

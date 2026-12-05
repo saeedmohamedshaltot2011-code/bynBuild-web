@@ -47,12 +47,12 @@ const List<(String, List<String>)> groups = [
 final List<String> defaults = [for (final g in groups) ...g.$2];
 
 const accents = [
-  Color(0xFF0F6B4F),
-  Color(0xFF1565C0),
-  Color(0xFF6A1B9A),
-  Color(0xFF8D6E1F),
-  Color(0xFF00695C),
-  Color(0xFFB23A48),
+  Color(0xFF0E5E6F),
+  Color(0xFF1B4079),
+  Color(0xFF7B2D4F),
+  Color(0xFF8A6A1F),
+  Color(0xFF1F6F4A),
+  Color(0xFF4A4E69),
 ];
 
 // ---------- الأصوات (تُولَّد برمجيًا، بلا ملفات) ----------
@@ -150,11 +150,11 @@ class Store extends ChangeNotifier {
   final SharedPreferences p;
   final Sfx sfx = Sfx();
 
-  late bool haptic, soundOn, doneSound, wirdOn, wirdManual;
+  late bool haptic, soundOn, doneSound, wirdOn, wirdManual, signedIn, skipped;
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
   late double volume, textScale;
   late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute;
-  late String sel, day, reciterName, wirdDay;
+  late String sel, day, reciterName, wirdDay, userName, userEmail, userPhoto, ayahFolder, ayahName;
   late List<int> wirdRead;
   VoidCallback? onWirdChanged;
   late List<String> custom;
@@ -184,6 +184,13 @@ class Store extends ChangeNotifier {
     wirdMinute = p.getInt('wmin') ?? 0;
     wirdDay = p.getString('wday') ?? _day();
     wirdRead = (p.getStringList('wread') ?? []).map((e) => int.tryParse(e) ?? 0).toList();
+    signedIn = p.getBool('signedin') ?? false;
+    skipped = p.getBool('skipped') ?? false;
+    userName = p.getString('uname') ?? '';
+    userEmail = p.getString('uemail') ?? '';
+    userPhoto = p.getString('uphoto') ?? '';
+    ayahFolder = p.getString('afolder') ?? 'Alafasy_128kbps';
+    ayahName = p.getString('aname') ?? 'مشاري راشد العفاسي';
     target = p.getInt('target') ?? 33;
     total = p.getInt('total') ?? 0;
     today = p.getInt('today') ?? 0;
@@ -210,6 +217,7 @@ class Store extends ChangeNotifier {
     }
   }
 
+  bool get entered => signedIn || skipped;
   List<String> get all => [...defaults, ...custom];
   int get count => counts[sel] ?? 0;
 
@@ -247,6 +255,13 @@ class Store extends ChangeNotifier {
     p.setInt('wmin', wirdMinute);
     p.setString('wday', wirdDay);
     p.setStringList('wread', wirdRead.map((e) => '$e').toList());
+    p.setBool('signedin', signedIn);
+    p.setBool('skipped', skipped);
+    p.setString('uname', userName);
+    p.setString('uemail', userEmail);
+    p.setString('uphoto', userPhoto);
+    p.setString('afolder', ayahFolder);
+    p.setString('aname', ayahName);
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);

@@ -1,7 +1,7 @@
 name: tasbih
 description: المسبحة الإلكترونية
 publish_to: none
-version: 1.4.0+5
+version: 1.5.0+6
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,6 +17,7 @@ dependencies:
   speech_to_text: ^7.0.0
   flutter_local_notifications: 17.2.4
   timezone: ^0.9.4
+  google_sign_in: ^6.2.2
 
 flutter:
   uses-material-design: true
@@ -24,3 +25,4 @@ flutter:
     - assets/quran.json
     - assets/reciters.json
     - assets/tafsir/
+    - assets/ayah_reciters.json

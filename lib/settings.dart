@@ -290,7 +290,7 @@ class SettingsPage extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline),
                   title: Text('المسبحة الإلكترونية'),
-                  subtitle: Text('الإصدار 1.4.0 • يعمل بدون إنترنت'),
+                  subtitle: Text('الإصدار 1.5.0 • يعمل بدون إنترنت'),
                 ),
               ]),
             ],
