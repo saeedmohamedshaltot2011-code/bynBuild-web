@@ -6,16 +6,7 @@ import 'store.dart';
 final GoogleSignIn googleSignIn = GoogleSignIn(scopes: ['email']);
 
 const kExpectedSha1 = '71:15:FF:CE:72:91:AE:7B:46:1E:AE:31:48:8A:68:C8:5A:C4:B9:8C';
-const _sigChannel = MethodChannel('tasbih/sig');
-
-/// يرجع "اسم الحزمة|بصمة SHA-1" للتطبيق المثبّت فعلًا
-Future<String> appSignature() async {
-  try {
-    return await _sigChannel.invokeMethod<String>('sha1') ?? '';
-  } catch (_) {
-    return '';
-  }
-}
+const kPackageName = 'com.tasbih.tasbih';
 
 String explainSignInError(Object e) {
   final m = e.toString();
@@ -47,7 +38,6 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   bool busy = false, showInfo = false;
   String? error;
-  final Future<String> sig = appSignature();
 
   Future<void> _signIn() async {
     setState(() {
@@ -73,54 +63,36 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _info(ColorScheme cs) {
-    return FutureBuilder<String>(
-      future: sig,
-      builder: (context, snap) {
-        final parts = (snap.data ?? '').split('|');
-        final pkg = parts.isNotEmpty && parts[0].isNotEmpty ? parts[0] : 'com.tasbih.tasbih';
-        final sha = parts.length > 1 ? parts[1] : '';
-        final ok = sha == kExpectedSha1;
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withAlpha(220),
-            borderRadius: BorderRadius.circular(16),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withAlpha(220),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('معلومات الإعداد (أدخلها في Google Cloud)',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 8),
+          const Text('اسم الحزمة:', style: TextStyle(fontSize: 11)),
+          const SelectableText(kPackageName,
+              textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12)),
+          const SizedBox(height: 6),
+          const Text('بصمة SHA-1:', style: TextStyle(fontSize: 11)),
+          const SelectableText(kExpectedSha1,
+              textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Clipboard.setData(const ClipboardData(text: kExpectedSha1)),
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('نسخ البصمة'),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('معلومات الإعداد (أدخلها في Google Cloud)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const SizedBox(height: 8),
-              const Text('اسم الحزمة:', style: TextStyle(fontSize: 11)),
-              SelectableText(pkg,
-                  textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12)),
-              const SizedBox(height: 6),
-              const Text('بصمة SHA-1 لهذا التطبيق:', style: TextStyle(fontSize: 11)),
-              SelectableText(sha.isEmpty ? 'تعذّرت قراءتها' : sha,
-                  textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11)),
-              const SizedBox(height: 6),
-              if (sha.isNotEmpty)
-                Text(
-                  ok
-                      ? 'التوقيع سليم. تأكد أن نفس البصمة مسجّلة في Google Cloud.'
-                      : 'تنبيه: التطبيق موقّع بمفتاح غير المتوقع. سجّل البصمة أعلاه في Google Cloud.',
-                  style: TextStyle(fontSize: 11, color: ok ? Colors.green.shade700 : cs.error),
-                ),
-              if (sha.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => Clipboard.setData(ClipboardData(text: sha)),
-                    icon: const Icon(Icons.copy, size: 16),
-                    label: const Text('نسخ البصمة'),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 
