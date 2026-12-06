@@ -2,6 +2,10 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,17 +31,36 @@ jobs:
       - name: Download Quran data and patch Android config
         run: python3 tools/prepare_assets.py
       - run: flutter pub get
-      - run: flutter build apk --release --no-shrink
+      - name: Build (one smaller APK per phone architecture)
+        run: flutter build apk --release --no-shrink --split-per-abi
       - name: Verify signing key
         run: |
-          OUT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep "SHA1" || true)
+          OUT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | grep "SHA1" || true)
           echo "$OUT"
           if echo "$OUT" | grep -q "71:15:FF:CE:72:91:AE:7B:46:1E:AE:31:48:8A:68:C8:5A:C4:B9:8C"; then
             echo "Signing key OK"
           else
             echo "::warning::APK is not signed with the expected key, Google sign-in will fail"
           fi
-      - uses: actions/upload-artifact@v4
+          ls -lh build/app/outputs/flutter-apk/*.apk
+      - name: Upload arm64 (most phones)
+        uses: actions/upload-artifact@v4
         with:
-          name: tasbih-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: tasbih-arm64
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          compression-level: 0
+      - name: Upload armeabi-v7a (older 32-bit phones)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tasbih-armeabi-v7a
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          compression-level: 0
+      - name: Publish a Release (direct APK download, resumable)
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: المسبحة - بناء ${{ github.run_number }}
+          files: |
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
