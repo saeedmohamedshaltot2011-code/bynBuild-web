@@ -322,8 +322,139 @@ double _fit(List<_Blk> bl, int page, double w, double h) {
   return lo;
 }
 
-Widget _diamond(Color c) =>
-    Transform.rotate(angle: pi / 4, child: Container(width: 9, height: 9, color: c));
+class _FramePainter extends CustomPainter {
+  final Color gold, ink, paper;
+  _FramePainter(this.gold, this.ink, this.paper);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(3, 3, w - 6, h - 6), const Radius.circular(14)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = gold,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(10, 10, w - 20, h - 20), const Radius.circular(9)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = ink.withAlpha(150),
+    );
+    for (final c in [Offset(10, 10), Offset(w - 10, 10), Offset(10, h - 10), Offset(w - 10, h - 10)]) {
+      final d = Path()
+        ..moveTo(c.dx, c.dy - 8)
+        ..lineTo(c.dx + 8, c.dy)
+        ..lineTo(c.dx, c.dy + 8)
+        ..lineTo(c.dx - 8, c.dy)
+        ..close();
+      canvas.drawPath(d, Paint()..color = paper);
+      canvas.drawPath(
+        d,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = gold,
+      );
+      canvas.drawCircle(c, 2.4, Paint()..color = gold);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter o) => o.gold != gold || o.ink != ink || o.paper != paper;
+}
+
+class _StarPainter extends CustomPainter {
+  final Color gold, paper;
+  _StarPainter(this.gold, this.paper);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 1;
+    final path = Path();
+    for (var i = 0; i < 16; i++) {
+      final rr = i.isEven ? r : r * 0.78;
+      final a = -pi / 2 + i * pi / 8;
+      final x = c.dx + rr * cos(a), y = c.dy + rr * sin(a);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = paper);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = gold,
+    );
+    canvas.drawCircle(
+      c,
+      r * 0.6,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = gold.withAlpha(160),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StarPainter o) => o.gold != gold || o.paper != paper;
+}
+
+class _BannerPainter extends CustomPainter {
+  final Color gold;
+  _BannerPainter(this.gold);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final p = Path()
+      ..moveTo(0, h / 2)
+      ..lineTo(h * 0.45, 0)
+      ..lineTo(w - h * 0.45, 0)
+      ..lineTo(w, h / 2)
+      ..lineTo(w - h * 0.45, h)
+      ..lineTo(h * 0.45, h)
+      ..close();
+    canvas.drawPath(
+      p,
+      Paint()
+        ..shader = LinearGradient(colors: [
+          gold.withAlpha(90),
+          gold.withAlpha(35),
+          gold.withAlpha(90),
+        ]).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = gold,
+    );
+    canvas.save();
+    canvas.translate(3, 3);
+    canvas.scale((w - 6) / w, (h - 6) / h);
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7
+        ..color = gold.withAlpha(170),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BannerPainter o) => o.gold != gold;
+}
 
 class MushafPageView extends StatefulWidget {
   final List<Surah> ss;
@@ -355,32 +486,15 @@ class _MushafPageViewState extends State<MushafPageView> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        border: Border.all(color: cs.tertiary, width: 1.4),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [
-            cs.tertiary.withAlpha(70),
-            cs.tertiary.withAlpha(20),
-            cs.tertiary.withAlpha(70),
-          ]),
-          border: Border.all(color: cs.tertiary.withAlpha(150), width: 0.8),
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Row(
-          children: [
-            _diamond(cs.tertiary),
-            Expanded(
-              child: Text(name,
-                  textAlign: TextAlign.center,
-                  style: _plain(fs * 1.1, bold: true, c: cs.onSurface)),
-            ),
-            _diamond(cs.tertiary),
-          ],
+      child: CustomPaint(
+        painter: _BannerPainter(cs.tertiary),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
+          child: Center(
+            child: Text(name,
+                textAlign: TextAlign.center,
+                style: _plain(fs * 1.1, bold: true, c: cs.onSurface)),
+          ),
         ),
       ),
     );
@@ -390,106 +504,108 @@ class _MushafPageViewState extends State<MushafPageView> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final paper = dark ? cs.surfaceContainer : const Color(0xFFFBF1DC);
     final bl = _blocks(widget.ss, widget.entries);
     final first = widget.entries.isEmpty ? null : widget.entries.first;
     final sr = first == null ? null : widget.ss[first.$1];
     final juz = (sr == null || first == null) ? 0 : sr.ayahs[first.$2].juz;
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: dark ? cs.surfaceContainer : const Color(0xFFFFFDF6),
+        color: paper,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cs.tertiary, width: 2),
         boxShadow: [
-          BoxShadow(color: Colors.black.withAlpha(30), blurRadius: 10, offset: const Offset(0, 3)),
+          BoxShadow(color: Colors.black.withAlpha(70), blurRadius: 12, offset: const Offset(0, 4)),
         ],
       ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          border: Border.all(color: cs.primary.withAlpha(110), width: 1),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth;
-            final h = c.maxHeight - 24 - 34;
-            final fs = bl.isEmpty ? 20.0 : _fit(bl, widget.page, w, h);
-            return Column(
-              children: [
-                SizedBox(
-                  height: 24,
-                  child: Row(
-                    children: [
-                      Text(sr?.name ?? '',
-                          style: TextStyle(fontSize: 12, color: cs.tertiary, fontWeight: FontWeight.bold)),
-                      const Spacer(),
-                      Text('الجزء ${ar(juz)}',
-                          style: TextStyle(fontSize: 12, color: cs.tertiary, fontWeight: FontWeight.bold)),
-                    ],
+      child: CustomPaint(
+        painter: _FramePainter(cs.tertiary, cs.primary, paper),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final w = c.maxWidth;
+              final h = c.maxHeight - 24 - 40;
+              final fs = bl.isEmpty ? 20.0 : _fit(bl, widget.page, w, h);
+              return Column(
+                children: [
+                  SizedBox(
+                    height: 24,
+                    child: Row(
+                      children: [
+                        Text(sr?.name ?? '',
+                            style: TextStyle(
+                                fontSize: 12, color: cs.tertiary, fontWeight: FontWeight.bold)),
+                        const Spacer(),
+                        Text('الجزء ${ar(juz)}',
+                            style: TextStyle(
+                                fontSize: 12, color: cs.tertiary, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  height: h,
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(
-                        width: w,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final b in bl)
-                              if (b.kind == 0)
-                                _banner(b.text, fs, cs)
-                              else if (b.kind == 1)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: Text(b.text,
-                                      textAlign: TextAlign.center,
-                                      style: _plain(fs, c: cs.onSurface)),
-                                )
-                              else
-                                Text.rich(
-                                  _span(b, fs, cs.onSurface, cs.tertiary,
-                                      hl: widget.hl,
-                                      hlColor: cs.primary.withAlpha(50),
-                                      rec: _r),
-                                  textAlign: TextAlign.justify,
-                                ),
-                          ],
+                  SizedBox(
+                    height: h,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SizedBox(
+                          width: w,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final b in bl)
+                                if (b.kind == 0)
+                                  _banner(b.text, fs, cs)
+                                else if (b.kind == 1)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Text(b.text,
+                                        textAlign: TextAlign.center,
+                                        style: _plain(fs, c: cs.onSurface)),
+                                  )
+                                else
+                                  Text.rich(
+                                    _span(b, fs, cs.onSurface, cs.tertiary,
+                                        hl: widget.hl,
+                                        hlColor: cs.primary.withAlpha(50),
+                                        rec: _r),
+                                    textAlign: TextAlign.justify,
+                                  ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  height: 34,
-                  child: Row(
-                    children: [
-                      Expanded(child: Container(height: 1, color: cs.tertiary.withAlpha(110))),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 30,
-                        height: 30,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: cs.tertiary, width: 1.5),
+                  SizedBox(
+                    height: 40,
+                    child: Row(
+                      children: [
+                        Expanded(child: Container(height: 1, color: cs.tertiary.withAlpha(130))),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: CustomPaint(
+                            painter: _StarPainter(cs.tertiary, paper),
+                            child: Center(
+                              child: Text(ar(widget.page),
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: cs.onSurface)),
+                            ),
+                          ),
                         ),
-                        child: Text(ar(widget.page),
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface)),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Container(height: 1, color: cs.tertiary.withAlpha(110))),
-                    ],
+                        const SizedBox(width: 8),
+                        Expanded(child: Container(height: 1, color: cs.tertiary.withAlpha(130))),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

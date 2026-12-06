@@ -248,7 +248,7 @@ class ReciterPage extends StatelessWidget {
         appBar: AppBar(
           title: const Text('القرّاء'),
           centerTitle: true,
-          bottom: const TabBar(tabs: [Tab(text: 'سورة كاملة'), Tab(text: 'آية بآية')]),
+          bottom: const TabBar(labelColor: Color(0xFFF6E9D2), unselectedLabelColor: Color(0xFFCDB894), indicatorColor: Color(0xFFE0BE7A), tabs: [Tab(text: 'سورة كاملة'), Tab(text: 'آية بآية')]),
         ),
         body: TabBarView(children: [_SurahTab(s), _AyahTab(s)]),
       ),

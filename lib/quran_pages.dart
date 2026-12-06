@@ -138,7 +138,7 @@ class _QuranPageState extends State<QuranPage> {
                 icon: const Icon(Icons.find_in_page_outlined),
                 onPressed: _jump),
           ],
-          bottom: const TabBar(tabs: [Tab(text: 'السور'), Tab(text: 'الأجزاء')]),
+          bottom: const TabBar(labelColor: Color(0xFFF6E9D2), unselectedLabelColor: Color(0xFFCDB894), indicatorColor: Color(0xFFE0BE7A), tabs: [Tab(text: 'السور'), Tab(text: 'الأجزاء')]),
         ),
         body: FutureBuilder<List<Surah>>(
           future: f,

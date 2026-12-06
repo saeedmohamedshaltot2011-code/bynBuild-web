@@ -47,12 +47,12 @@ const List<(String, List<String>)> groups = [
 final List<String> defaults = [for (final g in groups) ...g.$2];
 
 const accents = [
-  Color(0xFF0E5E6F),
-  Color(0xFF1B4079),
-  Color(0xFF7B2D4F),
-  Color(0xFF8A6A1F),
-  Color(0xFF1F6F4A),
-  Color(0xFF4A4E69),
+  Color(0xFF6B4423),
+  Color(0xFF8C5A2B),
+  Color(0xFF7A3B2E),
+  Color(0xFF5E6B3A),
+  Color(0xFF4F5D6B),
+  Color(0xFF3E3A36),
 ];
 
 // ---------- الأصوات (تُولَّد برمجيًا، بلا ملفات) ----------
@@ -154,7 +154,7 @@ class Store extends ChangeNotifier {
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
   late double volume, textScale;
   late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute;
-  late String sel, day, reciterName, wirdDay, userName, userEmail, userPhoto, ayahFolder, ayahName;
+  late String sel, day, reciterName, wirdDay, userName, userEmail, userPhoto, ayahFolder, ayahName, sttLocale, accountKind;
   late List<int> wirdRead;
   VoidCallback? onWirdChanged;
   late List<String> custom;
@@ -191,6 +191,8 @@ class Store extends ChangeNotifier {
     userPhoto = p.getString('uphoto') ?? '';
     ayahFolder = p.getString('afolder') ?? 'Alafasy_128kbps';
     ayahName = p.getString('aname') ?? 'مشاري راشد العفاسي';
+    sttLocale = p.getString('sttloc') ?? '';
+    accountKind = p.getString('acckind') ?? 'google';
     target = p.getInt('target') ?? 33;
     total = p.getInt('total') ?? 0;
     today = p.getInt('today') ?? 0;
@@ -262,6 +264,8 @@ class Store extends ChangeNotifier {
     p.setString('uphoto', userPhoto);
     p.setString('afolder', ayahFolder);
     p.setString('aname', ayahName);
+    p.setString('sttloc', sttLocale);
+    p.setString('acckind', accountKind);
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);

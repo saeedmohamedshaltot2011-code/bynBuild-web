@@ -28,8 +28,15 @@ jobs:
         run: python3 tools/prepare_assets.py
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink
-      - name: Show APK signing SHA-1
-        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "Owner|SHA1" || true
+      - name: Verify signing key
+        run: |
+          OUT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep "SHA1" || true)
+          echo "$OUT"
+          if echo "$OUT" | grep -q "71:15:FF:CE:72:91:AE:7B:46:1E:AE:31:48:8A:68:C8:5A:C4:B9:8C"; then
+            echo "Signing key OK"
+          else
+            echo "::warning::APK is not signed with the expected key, Google sign-in will fail"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: tasbih-apk

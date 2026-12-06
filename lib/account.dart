@@ -49,6 +49,7 @@ class _LoginPageState extends State<LoginPage> {
       if (acc != null) {
         widget.s.set(() {
           widget.s.signedIn = true;
+          widget.s.accountKind = 'google';
           widget.s.userName = acc.displayName ?? '';
           widget.s.userEmail = acc.email;
           widget.s.userPhoto = acc.photoUrl ?? '';
@@ -60,6 +61,20 @@ class _LoginPageState extends State<LoginPage> {
       if (msg.isNotEmpty) showInfo = true;
     }
     if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> _local() async {
+    final r = await showDialog<(String, String)>(
+        context: context, builder: (_) => const _LocalDialog());
+    if (r != null) {
+      widget.s.set(() {
+        widget.s.signedIn = true;
+        widget.s.accountKind = 'local';
+        widget.s.userName = r.$1;
+        widget.s.userEmail = r.$2;
+        widget.s.userPhoto = '';
+      });
+    }
   }
 
   Widget _info(ColorScheme cs) {
@@ -83,6 +98,15 @@ class _LoginPageState extends State<LoginPage> {
           const Text('بصمة SHA-1:', style: TextStyle(fontSize: 11)),
           const SelectableText(kExpectedSha1,
               textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11)),
+          const SizedBox(height: 8),
+          const Text(
+            'الخطوات:\n'
+            '١) افتح console.cloud.google.com وأنشئ مشروعًا.\n'
+            '٢) APIs & Services ← OAuth consent screen: أكمل الإعداد وأضف بريدك ضمن Test users.\n'
+            '٣) Credentials ← Create credentials ← OAuth client ID ← نوع Android.\n'
+            '٤) أدخل اسم الحزمة والبصمة أعلاه واحفظ، ثم انتظر بضع دقائق وأعد المحاولة.',
+            style: TextStyle(fontSize: 11, height: 1.6),
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -126,14 +150,15 @@ class _LoginPageState extends State<LoginPage> {
                       color: Colors.white.withAlpha(35),
                       border: Border.all(color: cs.tertiary, width: 2.5),
                     ),
-                    child: const Icon(Icons.auto_stories, size: 56, color: Colors.white),
+                    child: Icon(Icons.auto_stories, size: 56, color: cs.onPrimary),
                   ),
                   const SizedBox(height: 22),
-                  const Text('المسبحة الإلكترونية',
-                      style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white)),
+                  Text('المسبحة الإلكترونية',
+                      style: TextStyle(
+                          fontSize: 28, fontWeight: FontWeight.bold, color: cs.onPrimary)),
                   const SizedBox(height: 8),
                   Text('مسبحة وأذكار ومصحف وتفسير وتسميع',
-                      style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(220))),
+                      style: TextStyle(fontSize: 14, color: cs.onPrimary.withAlpha(220))),
                   const SizedBox(height: 70),
                   if (error != null)
                     Padding(
@@ -171,7 +196,22 @@ class _LoginPageState extends State<LoginPage> {
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.onPrimary,
+                        side: BorderSide(color: cs.onPrimary.withAlpha(180)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      ),
+                      onPressed: busy ? null : _local,
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('إنشاء حساب على هذا الجهاز'),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   TextButton(
                     onPressed: busy ? null : () => widget.s.set(() => widget.s.skipped = true),
                     child: Text('المتابعة بدون حساب', style: TextStyle(color: cs.onSurfaceVariant)),
@@ -244,6 +284,9 @@ class AccountCard extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(s.userEmail,
                               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                          if (s.accountKind == 'local')
+                            Text('حساب محلي على هذا الجهاز',
+                                style: TextStyle(fontSize: 11, color: cs.tertiary)),
                         ],
                       ),
                     ),
@@ -279,6 +322,59 @@ class AccountCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _LocalDialog extends StatefulWidget {
+  const _LocalDialog();
+  @override
+  State<_LocalDialog> createState() => _LocalDialogState();
+}
+
+class _LocalDialogState extends State<_LocalDialog> {
+  final name = TextEditingController();
+  final email = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    email.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('حساب على هذا الجهاز'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(
+                labelText: 'الاسم', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+                labelText: 'البريد الإلكتروني (اختياري)', border: OutlineInputBorder()),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: () {
+            final n = name.text.trim();
+            if (n.isEmpty) return;
+            Navigator.pop(context, (n, email.text.trim()));
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
     );
   }
 }

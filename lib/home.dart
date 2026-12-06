@@ -16,10 +16,7 @@ class Home extends StatelessWidget {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) => Scaffold(
-        extendBodyBehindAppBar: true,
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
           scrolledUnderElevation: 0,
           centerTitle: true,
           title: const Text('المسبحة', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -47,7 +44,7 @@ class Home extends StatelessWidget {
           ),
           child: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, kToolbarHeight, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Column(
                 children: [
                   Row(

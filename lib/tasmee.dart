@@ -285,6 +285,7 @@ class _TasmeePageState extends State<TasmeePage> {
   final ScrollController sc = ScrollController();
   bool ready = false, active = false, sessionOn = false, revealAll = false;
   String? localeId, error, hintText;
+  List<LocaleName> arLocales = [];
   int from = 0, to = 0, opt = 1, cursor = 0, base = 0, sid = 0, fails = 0, lead = 0;
   double level = 0;
   int? failAyah;
@@ -363,7 +364,13 @@ class _TasmeePageState extends State<TasmeePage> {
 
   String? _pick(List<LocaleName> l) {
     String n(String x) => x.replaceAll('-', '_');
-    for (final pref in ['ar_EG', 'ar_SA']) {
+    final saved = widget.s.sttLocale;
+    if (saved.isNotEmpty) {
+      for (final x in l) {
+        if (x.localeId == saved) return x.localeId;
+      }
+    }
+    for (final pref in ['ar_SA', 'ar_AE', 'ar_EG']) {
       for (final x in l) {
         if (n(x.localeId) == pref) return x.localeId;
       }
@@ -372,6 +379,50 @@ class _TasmeePageState extends State<TasmeePage> {
       if (n(x.localeId).startsWith('ar')) return x.localeId;
     }
     return null;
+  }
+
+  Future<void> _localeSheet() async {
+    if (!await _init()) {
+      if (mounted) setState(() {});
+      return;
+    }
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('لهجة التعرّف على الصوت',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('جرّب أكثر من واحدة فالنتائج تختلف بحسب الجهاز. الفصحى (السعودية) غالبًا أدق للقرآن.',
+                    style: TextStyle(fontSize: 12)),
+              ),
+              for (final l in arLocales)
+                ListTile(
+                  leading: Icon(l.localeId == localeId ? Icons.check_circle : Icons.circle_outlined),
+                  title: Text(l.name),
+                  subtitle: Text(l.localeId),
+                  onTap: () {
+                    widget.s.set(() => widget.s.sttLocale = l.localeId);
+                    setState(() => localeId = l.localeId);
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<bool> _init() async {
@@ -396,7 +447,9 @@ class _TasmeePageState extends State<TasmeePage> {
         },
       );
       if (ready) {
-        localeId = _pick(await stt.locales());
+        final locs = await stt.locales();
+        arLocales = locs.where((x) => x.localeId.replaceAll('-', '_').startsWith('ar')).toList();
+        localeId = _pick(locs);
         if (localeId == null) {
           ready = false;
           error = 'لم أجد لغة عربية للتعرّف على الصوت، ثبّت حزمة اللغة العربية من إعدادات خدمات Google.';
@@ -732,6 +785,20 @@ class _TasmeePageState extends State<TasmeePage> {
                         : ((w.said ?? '').isEmpty ? 'قُرئت بشكل مختلف' : 'سُمعت: ${w.said}')),
                   ),
               const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    for (final w in byAyah[a]!) {
+                      w.st = WS.correct;
+                      w.said = null;
+                      w.hinted = false;
+                    }
+                  });
+                  Navigator.pop(ctx);
+                },
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('اعتبر الآية صحيحة'),
+              ),
               Row(
                 children: [
                   Expanded(
@@ -882,7 +949,15 @@ class _TasmeePageState extends State<TasmeePage> {
         c = cs.onSurface;
     }
     final bad = w.st == WS.wrong || w.st == WS.missed;
-    return Column(
+    return GestureDetector(
+      onTap: (bad || w.st == WS.approx)
+          ? () => setState(() {
+                w.st = WS.correct;
+                w.said = null;
+                w.hinted = false;
+              })
+          : null,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -900,6 +975,7 @@ class _TasmeePageState extends State<TasmeePage> {
         if (w.st == WS.wrong && (w.said ?? '').isNotEmpty)
           Text(w.said!, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
       ],
+      ),
     );
   }
 
@@ -969,6 +1045,11 @@ class _TasmeePageState extends State<TasmeePage> {
         centerTitle: true,
         actions: [
           IconButton(
+            tooltip: 'لهجة التعرّف على الصوت',
+            icon: const Icon(Icons.language),
+            onPressed: _localeSheet,
+          ),
+          IconButton(
             tooltip: revealAll ? 'إخفاء' : 'إظهار الكل',
             icon: Icon(revealAll ? Icons.visibility_off_outlined : Icons.visibility_outlined),
             onPressed: () => setState(() => revealAll = !revealAll),
@@ -1025,8 +1106,11 @@ class _TasmeePageState extends State<TasmeePage> {
                           'الكلمات: ${ar(doneWords)} من ${ar(words.length)} • الأخطاء: ${ar(_mistakes)}',
                           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                       const Spacer(),
-                      Text('اضغط على آية لتفاصيلها • مطولًا للبدء منها',
-                          style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+                      Flexible(
+                        child: Text('اضغط كلمة ملوّنة لتصحيحها • آية لتفاصيلها • مطولًا للبدء منها',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+                      ),
                     ],
                   ),
                 ],
