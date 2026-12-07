@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'audio_ui.dart';
 import 'gen_flags.dart';
 import 'home.dart' show askText;
+import 'memory_page.dart';
 import 'mushaf_page.dart';
 import 'quran.dart';
 import 'reciters.dart';
@@ -134,11 +135,21 @@ class _QuranPageState extends State<QuranPage> {
           centerTitle: true,
           actions: [
             IconButton(
+                tooltip: 'سجل الحفظ',
+                icon: const Icon(Icons.insights_outlined),
+                onPressed: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => MemoryPage(widget.s)))),
+            IconButton(
                 tooltip: 'اذهب إلى صفحة',
                 icon: const Icon(Icons.find_in_page_outlined),
                 onPressed: _jump),
           ],
-          bottom: const TabBar(labelColor: Color(0xFFF6E9D2), unselectedLabelColor: Color(0xFFCDB894), indicatorColor: Color(0xFFE0BE7A), tabs: [Tab(text: 'السور'), Tab(text: 'الأجزاء')]),
+          bottom: TabBar(
+            labelColor: barFg(context),
+            unselectedLabelColor: barFg(context).withAlpha(170),
+            indicatorColor: Theme.of(context).colorScheme.tertiary,
+            tabs: const [Tab(text: 'السور'), Tab(text: 'الأجزاء')],
+          ),
         ),
         body: FutureBuilder<List<Surah>>(
           future: f,
@@ -405,13 +416,13 @@ class _QuranReaderState extends State<QuranReader> {
                               style: TextStyle(
                                   color: cs.tertiary,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 22 * s.textScale),
+                                  fontSize: 22 * s.quranScale),
                             ),
                           ]),
                           textAlign: TextAlign.justify,
                           style: TextStyle(
                               fontFamily: quranFont,
-                              fontSize: 26 * s.textScale,
+                              fontSize: 26 * s.quranScale,
                               height: 2.0,
                               color: cs.onSurface),
                         ),

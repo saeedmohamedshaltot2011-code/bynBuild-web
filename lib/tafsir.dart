@@ -93,7 +93,7 @@ class _TafsirPageState extends State<TafsirPage> {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                                 fontFamily: quranFont,
-                                fontSize: 26 * widget.s.textScale,
+                                fontSize: 26 * widget.s.quranScale,
                                 height: 2.0,
                                 color: cs.onSurface),
                           ),

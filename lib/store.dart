@@ -46,7 +46,16 @@ const List<(String, List<String>)> groups = [
 
 final List<String> defaults = [for (final g in groups) ...g.$2];
 
-const accents = [
+const accentsClassic = [
+  Color(0xFF0F6B4F),
+  Color(0xFF0E5E6F),
+  Color(0xFF1B4079),
+  Color(0xFF7B2D4F),
+  Color(0xFF8A6A1F),
+  Color(0xFF4A4E69),
+];
+
+const accentsWood = [
   Color(0xFF6B4423),
   Color(0xFF8C5A2B),
   Color(0xFF7A3B2E),
@@ -150,10 +159,11 @@ class Store extends ChangeNotifier {
   final SharedPreferences p;
   final Sfx sfx = Sfx();
 
-  late bool haptic, soundOn, doneSound, wirdOn, wirdManual, signedIn, skipped;
+  late bool haptic, soundOn, doneSound, wirdOn, wirdManual, signedIn, skipped, showFrame, tBars, tAuto;
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
-  late double volume, textScale;
-  late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute;
+  late double volume, textScale, quranScale, aRate;
+  late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute, look, mushafPaper, tMode, aRepeat;
+  late Map<String, List<int>> mem;
   late String sel, day, reciterName, wirdDay, userName, userEmail, userPhoto, ayahFolder, ayahName, sttLocale, accountKind;
   late List<int> wirdRead;
   VoidCallback? onWirdChanged;
@@ -168,7 +178,7 @@ class Store extends ChangeNotifier {
     soundType = (p.getInt('stype') ?? 1).clamp(0, 3);
     volume = p.getDouble('vol') ?? 0.7;
     themeMode = p.getInt('tmode') ?? (p.getBool('dark') == true ? 2 : 0);
-    accent = (p.getInt('accent') ?? 0).clamp(0, accents.length - 1);
+    accent = (p.getInt('accent') ?? 0).clamp(0, 5);
     textScale = p.getDouble('tscale') ?? 1.0;
     reciterId = p.getInt('rid') ?? 0;
     moshafId = p.getInt('mid') ?? 0;
@@ -193,6 +203,24 @@ class Store extends ChangeNotifier {
     ayahName = p.getString('aname') ?? 'مشاري راشد العفاسي';
     sttLocale = p.getString('sttloc') ?? '';
     accountKind = p.getString('acckind') ?? 'google';
+    look = (p.getInt('look') ?? 0).clamp(0, 1);
+    mushafPaper = (p.getInt('mpaper') ?? 0).clamp(0, 2);
+    tMode = (p.getInt('tmode2') ?? 0).clamp(0, 2);
+    aRepeat = (p.getInt('arepeat') ?? 0).clamp(0, 2);
+    showFrame = p.getBool('mframe') ?? true;
+    tBars = p.getBool('tbars') ?? true;
+    tAuto = p.getBool('tauto') ?? true;
+    quranScale = p.getDouble('qscale') ?? 1.0;
+    aRate = p.getDouble('arate') ?? 1.0;
+    mem = {};
+    final rawMem = p.getString('mem');
+    if (rawMem != null) {
+      try {
+        (jsonDecode(rawMem) as Map).forEach((k, v) {
+          mem[k as String] = (v as List).map((e) => e as int).toList();
+        });
+      } catch (_) {}
+    }
     target = p.getInt('target') ?? 33;
     total = p.getInt('total') ?? 0;
     today = p.getInt('today') ?? 0;
@@ -220,6 +248,7 @@ class Store extends ChangeNotifier {
   }
 
   bool get entered => signedIn || skipped;
+  List<Color> get accents => look == 1 ? accentsWood : accentsClassic;
   List<String> get all => [...defaults, ...custom];
   int get count => counts[sel] ?? 0;
 
@@ -266,6 +295,16 @@ class Store extends ChangeNotifier {
     p.setString('aname', ayahName);
     p.setString('sttloc', sttLocale);
     p.setString('acckind', accountKind);
+    p.setInt('look', look);
+    p.setInt('mpaper', mushafPaper);
+    p.setInt('tmode2', tMode);
+    p.setInt('arepeat', aRepeat);
+    p.setBool('mframe', showFrame);
+    p.setBool('tbars', tBars);
+    p.setBool('tauto', tAuto);
+    p.setDouble('qscale', quranScale);
+    p.setDouble('arate', aRate);
+    p.setString('mem', jsonEncode(mem));
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);
@@ -372,7 +411,49 @@ class Store extends ChangeNotifier {
     onWirdChanged?.call();
   }
 
+  int _epochDay() => DateTime.now().difference(DateTime(2020)).inDays;
+
+  /// يسجّل نتيجة تسميع آية: 0 إعادة، 1 جيد، 2 جيد جدًا، 3 ممتاز
+  void recordMem(int surah, int ayah, int grade) {
+    mem['$surah:$ayah'] = [grade, _epochDay()];
+    _save();
+  }
+
+  int? memGrade(int surah, int ayah) => mem['$surah:$ayah']?[0];
+
+  /// هل حان موعد مراجعة الآية؟ (فترات المراجعة تطول كلما أتقنتها)
+  bool memDue(int surah, int ayah) {
+    final e = mem['$surah:$ayah'];
+    if (e == null) return false;
+    const gaps = [0, 1, 3, 7];
+    return _epochDay() - e[1] >= gaps[e[0].clamp(0, 3)];
+  }
+
+  void resetSettings() => set(() {
+        haptic = true;
+        hapticLevel = 1;
+        soundOn = true;
+        doneSound = true;
+        soundType = 1;
+        volume = 0.7;
+        themeMode = 0;
+        accent = 0;
+        look = 0;
+        textScale = 1.0;
+        quranScale = 1.0;
+        mushafPaper = 0;
+        showFrame = true;
+        readMode = 1;
+        strict = 0;
+        tMode = 0;
+        tBars = true;
+        tAuto = true;
+        aRepeat = 0;
+        aRate = 1.0;
+      });
+
   void clearData() => set(() {
+        mem.clear();
         counts.clear();
         total = 0;
         today = 0;

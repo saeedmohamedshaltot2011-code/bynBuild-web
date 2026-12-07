@@ -96,6 +96,23 @@ class SettingsPage extends StatelessWidget {
                 ],
               ]),
               _Sec('المظهر', [
+                const Text('نمط التطبيق'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('كلاسيكي')),
+                      ButtonSegment(value: 1, label: Text('خشبي هادئ')),
+                    ],
+                    selected: {s.look},
+                    onSelectionChanged: (v) => s.set(() {
+                      s.look = v.first;
+                      s.accent = 0;
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 const Text('الوضع'),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -117,14 +134,14 @@ class SettingsPage extends StatelessWidget {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    for (var i = 0; i < accents.length; i++)
+                    for (var i = 0; i < s.accents.length; i++)
                       GestureDetector(
                         onTap: () => s.set(() => s.accent = i),
                         child: Container(
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: accents[i],
+                            color: s.accents[i],
                             shape: BoxShape.circle,
                             border: Border.all(
                                 color: s.accent == i ? cs.onSurface : Colors.transparent,
@@ -244,7 +261,7 @@ class SettingsPage extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
-                const Text('درجة الصرامة في التسميع'),
+                const Text('درجة الصرامة (للتسميع الصوتي التجريبي)'),
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -259,7 +276,124 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
               ]),
+              _Sec('المصحف والخط', [
+                Row(
+                  children: [
+                    const Text('حجم خط القرآن'),
+                    Expanded(
+                      child: Slider(
+                        value: s.quranScale,
+                        min: 0.8,
+                        max: 1.5,
+                        divisions: 7,
+                        label: '${(s.quranScale * 100).round()}٪',
+                        onChanged: (v) => s.set(() => s.quranScale = v),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text('لون ورق المصحف'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('كريمي')),
+                      ButtonSegment(value: 1, label: Text('أبيض')),
+                      ButtonSegment(value: 2, label: Text('داكن')),
+                    ],
+                    selected: {s.mushafPaper},
+                    onSelectionChanged: (v) => s.set(() => s.mushafPaper = v.first),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('الإطار المزخرف للصفحة'),
+                  value: s.showFrame,
+                  onChanged: (v) => s.set(() => s.showFrame = v),
+                ),
+              ]),
+              _Sec('التسميع والاستماع', [
+                const Text('طريقة التسميع الافتراضية'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('ذاتي')),
+                      ButtonSegment(value: 1, label: Text('بالتلميح')),
+                      ButtonSegment(value: 2, label: Text('إكمال')),
+                    ],
+                    selected: {s.tMode},
+                    onSelectionChanged: (v) => s.set(() => s.tMode = v.first),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('إظهار أشرطة بعدد كلمات الآية المخفية'),
+                  value: s.tBars,
+                  onChanged: (v) => s.set(() => s.tBars = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('الانتقال التلقائي بعد التقييم'),
+                  value: s.tAuto,
+                  onChanged: (v) => s.set(() => s.tAuto = v),
+                ),
+                const SizedBox(height: 8),
+                const Text('تكرار الاستماع للآية'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('مرة')),
+                      ButtonSegment(value: 1, label: Text('٣ مرات')),
+                      ButtonSegment(value: 2, label: Text('بلا توقف')),
+                    ],
+                    selected: {s.aRepeat},
+                    onSelectionChanged: (v) => s.set(() => s.aRepeat = v.first),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('سرعة الاستماع'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final r in [0.75, 1.0, 1.25, 1.5])
+                      ChoiceChip(
+                        label: Text('$r×'),
+                        selected: s.aRate == r,
+                        onSelected: (_) => s.set(() => s.aRate = r),
+                      ),
+                  ],
+                ),
+              ]),
               _Sec('البيانات', [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.settings_backup_restore),
+                  title: const Text('استعادة الإعدادات الافتراضية'),
+                  onTap: () => showDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('استعادة الإعدادات'),
+                      content: const Text('ستعود الإعدادات إلى وضعها الافتراضي، وتبقى بياناتك.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+                        FilledButton(
+                          onPressed: () {
+                            s.resetSettings();
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('استعادة'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.delete_sweep_outlined),

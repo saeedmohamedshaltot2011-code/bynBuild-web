@@ -17,8 +17,16 @@ void snack(BuildContext c, String t) {
 }
 
 /// تلاوة آية بآية من الآية [ai] إلى [endExclusive]
-Future<void> startAyahAudio(Store s, Surah sr, int ai, int endExclusive) =>
-    aplayer.start(sr.n, ai, endExclusive, s.ayahFolder, s.ayahName);
+Future<void> startAyahAudio(Store s, Surah sr, int ai, int endExclusive) {
+  if (!aplayer.active) {
+    aplayer.repeatMode = s.aRepeat;
+    aplayer.rate = s.aRate;
+  }
+  return aplayer.start(sr.n, ai, endExclusive, s.ayahFolder, s.ayahName);
+}
+
+Color barFg(BuildContext c) =>
+    Theme.of(c).appBarTheme.foregroundColor ?? Theme.of(c).colorScheme.onSurface;
 
 Future<void> playSurah(BuildContext context, Store s, Surah sr) async {
   try {
@@ -248,7 +256,12 @@ class ReciterPage extends StatelessWidget {
         appBar: AppBar(
           title: const Text('القرّاء'),
           centerTitle: true,
-          bottom: const TabBar(labelColor: Color(0xFFF6E9D2), unselectedLabelColor: Color(0xFFCDB894), indicatorColor: Color(0xFFE0BE7A), tabs: [Tab(text: 'سورة كاملة'), Tab(text: 'آية بآية')]),
+          bottom: TabBar(
+            labelColor: barFg(context),
+            unselectedLabelColor: barFg(context).withAlpha(170),
+            indicatorColor: Theme.of(context).colorScheme.tertiary,
+            tabs: const [Tab(text: 'سورة كاملة'), Tab(text: 'آية بآية')],
+          ),
         ),
         body: TabBarView(children: [_SurahTab(s), _AyahTab(s)]),
       ),

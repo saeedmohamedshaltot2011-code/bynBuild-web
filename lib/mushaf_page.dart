@@ -27,6 +27,7 @@ class _MushafPagerState extends State<MushafPager> {
   List<Surah>? surahs;
   List<List<(int, int)>>? pages;
   int _lastAudio = -1;
+  bool chrome = true;
 
   @override
   void initState() {
@@ -52,6 +53,7 @@ class _MushafPagerState extends State<MushafPager> {
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     aplayer.removeListener(_onAudio);
     timer?.cancel();
     pc.dispose();
@@ -73,6 +75,11 @@ class _MushafPagerState extends State<MushafPager> {
       }
     }
     setState(() {});
+  }
+
+  void _toggleChrome() {
+    setState(() => chrome = !chrome);
+    SystemChrome.setEnabledSystemUIMode(chrome ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
   }
 
   void _arm() {
@@ -167,6 +174,8 @@ class _MushafPagerState extends State<MushafPager> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.s;
     final ss = surahs;
     final pg = pages;
     final entries = pg == null ? <(int, int)>[] : pg[cur];
@@ -174,53 +183,76 @@ class _MushafPagerState extends State<MushafPager> {
     final sr = (ss != null && first != null) ? ss[first.$1] : null;
     final juz = (sr != null && first != null) ? sr.ayahs[first.$2].juz : 0;
     final hl = aplayer.active ? (aplayer.surah - 1, aplayer.ayah) : null;
+    final bg = Color.alphaBlend(Colors.black.withAlpha(110), cs.primary);
+    final Widget body = (ss == null || pg == null)
+        ? const Center(child: CircularProgressIndicator())
+        : PageView.builder(
+            controller: pc,
+            itemCount: 604,
+            onPageChanged: _changed,
+            itemBuilder: (_, i) => MushafPageView(ss, pg[i + 1], i + 1,
+                hl: hl, onTap: _ayahSheet, tone: s.mushafPaper, frame: s.showFrame),
+          );
     return Scaffold(
-      appBar: AppBar(
-        title: Text(sr == null ? 'المصحف' : '${sr.name} • الجزء ${ar(juz)}',
-            style: const TextStyle(fontSize: 16)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            tooltip: 'استماع للصفحة',
-            icon: const Icon(Icons.headphones_outlined),
-            onPressed: sr == null ? null : () => startAyahAudio(widget.s, sr, first!.$2, sr.ayahs.length),
-          ),
-          IconButton(
-            tooltip: 'تفسير',
-            icon: const Icon(Icons.menu_book_outlined),
-            onPressed: sr == null ? null : () => _tafsir(sr, first!.$2),
-          ),
-          IconButton(
-            tooltip: 'تسميع الصفحة',
-            icon: const Icon(Icons.mic_none),
-            onPressed: sr == null ? null : () => _tasmee(sr, first!.$2),
-          ),
-          PopupMenuButton<int>(
-            onSelected: (v) {
-              if (v == 0) {
-                _jump();
-              } else {
-                Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => ReciterPage(widget.s)));
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 0, child: Text('اذهب إلى صفحة')),
-              PopupMenuItem(value: 1, child: Text('القرّاء')),
-            ],
-          ),
+      backgroundColor: bg,
+      appBar: chrome
+          ? AppBar(
+              title: Text(sr == null ? 'المصحف' : '${sr.name} • الجزء ${ar(juz)}',
+                  style: const TextStyle(fontSize: 16)),
+              actions: [
+                IconButton(
+                  tooltip: 'استماع للصفحة',
+                  icon: const Icon(Icons.headphones_outlined),
+                  onPressed: sr == null
+                      ? null
+                      : () => startAyahAudio(widget.s, sr, first!.$2, sr.ayahs.length),
+                ),
+                IconButton(
+                  tooltip: 'تسميع الصفحة',
+                  icon: const Icon(Icons.mic_none),
+                  onPressed: sr == null ? null : () => _tasmee(sr, first!.$2),
+                ),
+                PopupMenuButton<int>(
+                  onSelected: (v) {
+                    if (v == 0) {
+                      _jump();
+                    } else if (v == 1) {
+                      Navigator.push(
+                          context, MaterialPageRoute(builder: (_) => ReciterPage(widget.s)));
+                    } else if (v == 2) {
+                      if (sr != null) _tafsir(sr, first!.$2);
+                    } else {
+                      _toggleChrome();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 0, child: Text('اذهب إلى صفحة')),
+                    PopupMenuItem(value: 1, child: Text('القرّاء')),
+                    PopupMenuItem(value: 2, child: Text('تفسير ابن كثير')),
+                    PopupMenuItem(value: 3, child: Text('ملء الشاشة')),
+                  ],
+                ),
+              ],
+            )
+          : null,
+      body: Stack(
+        children: [
+          Positioned.fill(child: body),
+          if (!chrome)
+            Positioned(
+              top: 6,
+              left: 6,
+              child: SafeArea(
+                child: IconButton.filledTonal(
+                  tooltip: 'إنهاء ملء الشاشة',
+                  onPressed: _toggleChrome,
+                  icon: const Icon(Icons.fullscreen_exit),
+                ),
+              ),
+            ),
         ],
       ),
-      body: (ss == null || pg == null)
-          ? const Center(child: CircularProgressIndicator())
-          : PageView.builder(
-              controller: pc,
-              itemCount: 604,
-              onPageChanged: _changed,
-              itemBuilder: (_, i) =>
-                  MushafPageView(ss, pg[i + 1], i + 1, hl: hl, onTap: _ayahSheet),
-            ),
-      bottomNavigationBar: sr == null ? null : BottomPlayer(widget.s, sr),
+      bottomNavigationBar: (chrome && sr != null) ? BottomPlayer(widget.s, sr) : null,
     );
   }
 }
@@ -462,8 +494,10 @@ class MushafPageView extends StatefulWidget {
   final int page;
   final (int, int)? hl;
   final void Function(int si, int ai) onTap;
+  final int tone;
+  final bool frame;
   const MushafPageView(this.ss, this.entries, this.page,
-      {this.hl, required this.onTap, super.key});
+      {this.hl, required this.onTap, this.tone = 0, this.frame = true, super.key});
   @override
   State<MushafPageView> createState() => _MushafPageViewState();
 }
@@ -482,7 +516,7 @@ class _MushafPageViewState extends State<MushafPageView> {
     super.dispose();
   }
 
-  Widget _banner(String name, double fs, ColorScheme cs) {
+  Widget _banner(String name, double fs, ColorScheme cs, Color ink) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -493,7 +527,7 @@ class _MushafPageViewState extends State<MushafPageView> {
           child: Center(
             child: Text(name,
                 textAlign: TextAlign.center,
-                style: _plain(fs * 1.1, bold: true, c: cs.onSurface)),
+                style: _plain(fs * 1.1, bold: true, c: ink)),
           ),
         ),
       ),
@@ -504,7 +538,17 @@ class _MushafPageViewState extends State<MushafPageView> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final paper = dark ? cs.surfaceContainer : const Color(0xFFFBF1DC);
+    final Color paper, ink;
+    if (dark || widget.tone == 2) {
+      paper = dark ? cs.surfaceContainer : const Color(0xFF22302E);
+      ink = const Color(0xFFEDE3D0);
+    } else if (widget.tone == 1) {
+      paper = const Color(0xFFFFFFFF);
+      ink = const Color(0xFF1B1B1B);
+    } else {
+      paper = const Color(0xFFFBF1DC);
+      ink = const Color(0xFF2A2118);
+    }
     final bl = _blocks(widget.ss, widget.entries);
     final first = widget.entries.isEmpty ? null : widget.entries.first;
     final sr = first == null ? null : widget.ss[first.$1];
@@ -519,7 +563,7 @@ class _MushafPageViewState extends State<MushafPageView> {
         ],
       ),
       child: CustomPaint(
-        painter: _FramePainter(cs.tertiary, cs.primary, paper),
+        painter: widget.frame ? _FramePainter(cs.tertiary, cs.primary, paper) : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
           child: LayoutBuilder(
@@ -555,17 +599,17 @@ class _MushafPageViewState extends State<MushafPageView> {
                             children: [
                               for (final b in bl)
                                 if (b.kind == 0)
-                                  _banner(b.text, fs, cs)
+                                  _banner(b.text, fs, cs, ink)
                                 else if (b.kind == 1)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 4),
                                     child: Text(b.text,
                                         textAlign: TextAlign.center,
-                                        style: _plain(fs, c: cs.onSurface)),
+                                        style: _plain(fs, c: ink)),
                                   )
                                 else
                                   Text.rich(
-                                    _span(b, fs, cs.onSurface, cs.tertiary,
+                                    _span(b, fs, ink, cs.tertiary,
                                         hl: widget.hl,
                                         hlColor: cs.primary.withAlpha(50),
                                         rec: _r),
@@ -593,7 +637,7 @@ class _MushafPageViewState extends State<MushafPageView> {
                                   style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
-                                      color: cs.onSurface)),
+                                      color: ink)),
                             ),
                           ),
                         ),
