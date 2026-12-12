@@ -1,30 +1,51 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'adhkar.dart';
+import 'audio_ui.dart' show quranFont;
+import 'memory_page.dart';
+import 'quran.dart' show ar;
 import 'settings.dart';
+import 'tools_worship.dart' show PrayerTimesPage, QiblaPage;
 import 'store.dart';
+import 'tasbih_skins.dart';
 
 class Home extends StatelessWidget {
   final Store s;
-  const Home(this.s, {super.key});
+  final void Function(int)? onTab;
+  const Home(this.s, {this.onTab, super.key});
+
+  Widget _skin() {
+    switch (s.skin) {
+      case 1:
+        return BeadsTasbih(s);
+      case 2:
+        return TapRing(s);
+      case 3:
+        return DigitalTasbih(s);
+      default:
+        return WoodTasbih(s);
+    }
+  }
+
+  void _push(BuildContext context, Widget w) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final len = s.sel.length;
-    final fs = (len > 50 ? 20.0 : len > 28 ? 23.0 : 28.0) * s.textScale;
+    final fs = (len > 50 ? 20.0 : len > 28 ? 22.0 : 26.0) * s.textScale;
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          scrolledUnderElevation: 0,
-          centerTitle: true,
-          title: const Text('المسبحة', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('سبحة',
+              style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold, fontFamily: quranFont)),
           leading: IconButton(
             tooltip: 'الإعدادات',
             icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-                context, MaterialPageRoute(builder: (_) => SettingsPage(s))),
+            onPressed: () => _push(context, SettingsPage(s)),
           ),
           actions: [
             IconButton(
@@ -33,107 +54,202 @@ class Home extends StatelessWidget {
               onPressed: () => s.set(() => s.soundOn = !s.soundOn),
             ),
           ],
-        ),
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [cs.primaryContainer.withAlpha(140), cs.surface, cs.surface],
-            ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(height: 1, color: cs.outlineVariant),
           ),
-          child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: _Stat('اليوم', s.today)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _Stat('الإجمالي', s.total)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _Stat('جولات الذكر', s.rounds)),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Material(
-                    color: Colors.transparent,
-                    child: Ink(
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              children: [
+                InfoStrip(s),
+                const SizedBox(height: 12),
+                Material(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(22),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => pickDhikr(context, s),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                          colors: [cs.primary, Color.alphaBlend(cs.tertiary.withAlpha(110), cs.primary)],
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                              color: cs.primary.withAlpha(70),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8)),
-                        ],
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: cs.tertiary.withAlpha(150)),
                       ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(28),
-                        onTap: () => pickDhikr(context, s),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-                          child: Column(
+                      child: Column(
+                        children: [
+                          Text(
+                            s.sel,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontFamily: quranFont,
+                                fontSize: fs,
+                                height: 1.7,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurface),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                s.sel,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: fs,
-                                    height: 1.7,
-                                    fontWeight: FontWeight.w600,
-                                    color: cs.onPrimary),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.swap_horiz, size: 18, color: cs.onPrimary.withAlpha(200)),
-                                  const SizedBox(width: 4),
-                                  Text('تغيير الذكر',
-                                      style: TextStyle(
-                                          fontSize: 12, color: cs.onPrimary.withAlpha(200))),
-                                ],
-                              ),
+                              Icon(Icons.swap_horiz, size: 16, color: cs.onSurfaceVariant),
+                              const SizedBox(width: 4),
+                              Text('اضغط لتغيير الذكر',
+                                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
                             ],
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 26),
-                  TapRing(s),
-                  const SizedBox(height: 10),
-                  Text('اضغط على الدائرة للتسبيح',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest.withAlpha(180),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _Action(Icons.undo, 'تراجع', s.undo),
-                        _Action(Icons.menu_book_outlined, 'الذكر', () => pickDhikr(context, s)),
-                        _Action(Icons.flag_outlined, s.target == 0 ? 'الهدف: مفتوح' : 'الهدف: ${s.target}',
-                            () => pickTarget(context, s)),
-                        _Action(Icons.restart_alt, 'تصفير', () => confirmReset(context, s)),
-                      ],
-                    ),
-                  ),
+                ),
+                const SizedBox(height: 20),
+                _skin(),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _Action(Icons.undo, 'تراجع', s.undo),
+                    _Action(Icons.flag_outlined, s.target == 0 ? 'الهدف: مفتوح' : 'الهدف: ${ar(s.target)}',
+                        () => pickTarget(context, s)),
+                    _Action(Icons.restart_alt, 'تصفير', () => confirmReset(context, s)),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    QuickCard(Icons.menu_book_outlined, 'القرآن', () => onTab?.call(1)),
+                    QuickCard(Icons.auto_awesome_outlined, 'الأذكار', () => _push(context, AdhkarPage(s))),
+                    QuickCard(Icons.schedule, 'أوقات الصلاة', () => _push(context, PrayerTimesPage(s))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    QuickCard(Icons.explore_outlined, 'القبلة', () => _push(context, QiblaPage(s))),
+                    QuickCard(Icons.insights_outlined, 'سجل الحفظ', () => _push(context, MemoryPage(s))),
+                    QuickCard(Icons.apps, 'الأدوات', () => onTab?.call(2)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                GoalBar(s),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class QuickCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const QuickCard(this.icon, this.label, this.onTap, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Material(
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(22),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: onTap,
+            child: Container(
+              height: 92,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: cs.tertiary.withAlpha(150)),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 32, color: cs.primary),
+                  const SizedBox(height: 8),
+                  Text(label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurface)),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class GoalBar extends StatelessWidget {
+  final Store s;
+  const GoalBar(this.s, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final goal = s.dailyGoal < 1 ? 1 : s.dailyGoal;
+    final v = (s.today / goal).clamp(0.0, 1.0).toDouble();
+    final done = s.today >= goal;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () async {
+        final r = await askText(context, 'الهدف اليومي', 'اكتب رقمًا', number: true);
+        final n = int.tryParse(r ?? '');
+        if (n != null && n > 0) {
+          s.p.setInt('dgoal', n);
+          s.set(() {});
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest.withAlpha(220),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Text('الهدف اليومي: ${ar(goal)}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                if (done) Icon(Icons.check_circle, size: 18, color: cs.tertiary),
+                if (done) const SizedBox(width: 4),
+                Text(done ? 'أتممت هدفك' : '${ar(s.today)} / ${ar(goal)}',
+                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Stack(
+              children: [
+                Container(
+                  height: 10,
+                  decoration: BoxDecoration(
+                      color: cs.outlineVariant.withAlpha(140), borderRadius: BorderRadius.circular(8)),
+                ),
+                FractionallySizedBox(
+                  widthFactor: v,
+                  child: Container(
+                    height: 10,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

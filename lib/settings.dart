@@ -96,21 +96,37 @@ class SettingsPage extends StatelessWidget {
                 ],
               ]),
               _Sec('المظهر', [
+                const Text('شكل المسبحة'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in const [(0, 'خشبي'), (1, 'خرز'), (2, 'حلقة'), (3, 'رقمي')])
+                      ChoiceChip(
+                        label: Text(e.$2),
+                        selected: s.skin == e.$1,
+                        onSelected: (_) => s.set(() => s.skin = e.$1),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 const Text('نمط التطبيق'),
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('كلاسيكي')),
-                      ButtonSegment(value: 1, label: Text('خشبي هادئ')),
-                    ],
-                    selected: {s.look},
-                    onSelectionChanged: (v) => s.set(() {
-                      s.look = v.first;
-                      s.accent = 0;
-                    }),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in const [(3, 'سبحة'), (2, 'ملكي'), (1, 'خشبي'), (0, 'كلاسيكي')])
+                      ChoiceChip(
+                        label: Text(e.$2),
+                        selected: s.look == e.$1,
+                        onSelected: (_) => s.set(() {
+                          s.look = e.$1;
+                          s.accent = 0;
+                        }),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 const Text('الوضع'),
@@ -276,6 +292,36 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
               ]),
+              _Sec('المسبحة', [
+                const Text('الهدف اليومي للتسبيح'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final g in [33, 100, 300, 500, 1000])
+                      ChoiceChip(
+                        label: Text(ar(g)),
+                        selected: s.dailyGoal == g,
+                        onSelected: (_) {
+                          s.p.setInt('dgoal', g);
+                          s.set(() {});
+                        },
+                      ),
+                    ActionChip(
+                      label: const Text('مخصص'),
+                      onPressed: () async {
+                        final v = await askText(context, 'الهدف اليومي', 'اكتب رقمًا', number: true);
+                        final n = int.tryParse(v ?? '');
+                        if (n != null && n > 0) {
+                          s.p.setInt('dgoal', n);
+                          s.set(() {});
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ]),
               _Sec('المصحف والخط', [
                 Row(
                   children: [
@@ -424,7 +470,7 @@ class SettingsPage extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline),
                   title: Text('المسبحة الإلكترونية'),
-                  subtitle: Text('الإصدار 1.6.0 • يعمل بدون إنترنت'),
+                  subtitle: Text('الإصدار 1.8.0 • يعمل بدون إنترنت'),
                 ),
               ]),
             ],

@@ -11,6 +11,7 @@ import 'reciters.dart';
 import 'store.dart';
 import 'tafsir.dart';
 import 'tasmee.dart';
+import 'tools_quran.dart' show addBookmark;
 
 class MushafPager extends StatefulWidget {
   final Store s;
@@ -221,8 +222,11 @@ class _MushafPagerState extends State<MushafPager> {
                           context, MaterialPageRoute(builder: (_) => ReciterPage(widget.s)));
                     } else if (v == 2) {
                       if (sr != null) _tafsir(sr, first!.$2);
-                    } else {
+                    } else if (v == 3) {
                       _toggleChrome();
+                    } else {
+                      addBookmark(widget.s, cur);
+                      snack(context, 'تمت إضافة علامة مرجعية');
                     }
                   },
                   itemBuilder: (_) => const [
@@ -230,6 +234,7 @@ class _MushafPagerState extends State<MushafPager> {
                     PopupMenuItem(value: 1, child: Text('القرّاء')),
                     PopupMenuItem(value: 2, child: Text('تفسير ابن كثير')),
                     PopupMenuItem(value: 3, child: Text('ملء الشاشة')),
+                    PopupMenuItem(value: 4, child: Text('إضافة علامة هنا')),
                   ],
                 ),
               ],

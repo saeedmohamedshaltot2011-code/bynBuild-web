@@ -62,3 +62,108 @@ class WoodPainter extends CustomPainter {
   @override
   bool shouldRepaint(WoodPainter o) => o.dark != dark;
 }
+
+/// طبقة زخرفة إسلامية هندسية خفيفة للنمط الملكي
+class PatternOverlay extends StatelessWidget {
+  final Widget child;
+  const PatternOverlay({required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        IgnorePointer(
+          child: RepaintBoundary(child: CustomPaint(painter: PatternPainter(dark))),
+        ),
+      ],
+    );
+  }
+}
+
+class PatternPainter extends CustomPainter {
+  final bool dark;
+  PatternPainter(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = dark ? const Color(0xFFE8C95E) : const Color(0xFFB8921F);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = gold.withAlpha(dark ? 22 : 30);
+    const t = 84.0;
+    const h = 24.0;
+    for (var y = 0.0; y < size.height + t; y += t) {
+      for (var x = 0.0; x < size.width + t; x += t) {
+        final c = Offset(x, y);
+        canvas.drawRect(Rect.fromCenter(center: c, width: 2 * h, height: 2 * h), p);
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(pi / 4);
+        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 2 * h, height: 2 * h), p);
+        canvas.restore();
+        canvas.drawCircle(c, 6, p);
+        canvas.drawCircle(Offset(x + t / 2, y + t / 2), 3, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(PatternPainter o) => o.dark != dark;
+}
+
+/// ملمس كتّان/ورق خفيف مع تعتيم الأطراف (النمط الكريمي الخشبي)
+class PaperOverlay extends StatelessWidget {
+  final Widget child;
+  const PaperOverlay({required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        IgnorePointer(
+          child: RepaintBoundary(child: CustomPaint(painter: PaperPainter(dark))),
+        ),
+      ],
+    );
+  }
+}
+
+class PaperPainter extends CustomPainter {
+  final bool dark;
+  PaperPainter(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = dark ? const Color(0xFFFFE9C8) : const Color(0xFF6B4A2A);
+    final p = Paint()
+      ..strokeWidth = 0.5
+      ..color = ink.withAlpha(dark ? 6 : 8);
+    for (var y = 0.0; y < size.height; y += 5) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+    for (var x = 0.0; x < size.width; x += 5) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+    }
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 1.2,
+          colors: [Colors.transparent, const Color(0xFF6B4A2A).withAlpha(dark ? 60 : 26)],
+          stops: const [0.65, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(PaperPainter o) => o.dark != dark;
+}

@@ -14,6 +14,7 @@ Future<void> main() async {
   final store = Store(prefs);
   store.onWirdChanged = () => Notifier.schedule(store);
   Notifier.schedule(store);
+  Notifier.schedulePrayers(store);
   runApp(App(store));
 }
 
@@ -24,6 +25,8 @@ class App extends StatelessWidget {
   ThemeData _theme(Brightness b) {
     final dark = b == Brightness.dark;
     final wood = s.look == 1;
+    final royal = s.look == 2;
+    final paper = s.look == 3;
     final acc = s.accents[s.accent];
     final base = ColorScheme.fromSeed(seedColor: acc, brightness: b);
     final ColorScheme cs;
@@ -47,6 +50,46 @@ class App extends StatelessWidget {
         outline: dark ? const Color(0xFF8C7556) : const Color(0xFF8A7050),
         outlineVariant: dark ? const Color(0xFF5E4932) : const Color(0xFFC7AF8A),
       );
+    } else if (royal) {
+      cs = base.copyWith(
+        primary: dark ? const Color(0xFF4FD0AE) : acc,
+        onPrimary: dark ? const Color(0xFF00382D) : const Color(0xFFFFF8E7),
+        primaryContainer: dark ? const Color(0xFF123B35) : const Color(0xFFD3EBE0),
+        onPrimaryContainer: dark ? const Color(0xFFD8F2E8) : const Color(0xFF08342D),
+        secondaryContainer: dark ? const Color(0xFF1B3136) : const Color(0xFFE9E1C8),
+        onSecondaryContainer: dark ? const Color(0xFFE6EFEA) : const Color(0xFF2B2A1B),
+        tertiary: dark ? const Color(0xFFE8C95E) : const Color(0xFFB8921F),
+        onTertiary: dark ? const Color(0xFF3A2D00) : Colors.white,
+        surface: dark ? const Color(0xFF08181B) : const Color(0xFFF6F1E3),
+        onSurface: dark ? const Color(0xFFE8EFEA) : const Color(0xFF13211E),
+        onSurfaceVariant: dark ? const Color(0xFFA9BDB6) : const Color(0xFF4A5C56),
+        surfaceContainerLow: dark ? const Color(0xFF0D2125) : const Color(0xFFF3EDDC),
+        surfaceContainer: dark ? const Color(0xFF11292D) : const Color(0xFFECE5D0),
+        surfaceContainerHigh: dark ? const Color(0xFF173338) : const Color(0xFFF9F4E6),
+        surfaceContainerHighest: dark ? const Color(0xFF1C3C42) : const Color(0xFFFFFBF0),
+        outline: dark ? const Color(0xFF6C8A84) : const Color(0xFF7B8B85),
+        outlineVariant: dark ? const Color(0xFF2E4A4E) : const Color(0xFFCFC6AA),
+      );
+    } else if (paper) {
+      cs = base.copyWith(
+        primary: dark ? const Color(0xFFD7B88F) : acc,
+        onPrimary: dark ? const Color(0xFF2B1B0E) : const Color(0xFFFBF3E4),
+        primaryContainer: dark ? const Color(0xFF4A3524) : const Color(0xFFE9DAC3),
+        onPrimaryContainer: dark ? const Color(0xFFF3E2C8) : const Color(0xFF3B2414),
+        secondaryContainer: dark ? const Color(0xFF3F3122) : const Color(0xFFEFE3CF),
+        onSecondaryContainer: dark ? const Color(0xFFEBDCC4) : const Color(0xFF3F2C1A),
+        tertiary: dark ? const Color(0xFFD9B26F) : const Color(0xFFB98F4A),
+        onTertiary: dark ? const Color(0xFF3A2A06) : Colors.white,
+        surface: dark ? const Color(0xFF1B130D) : const Color(0xFFF6F0E4),
+        onSurface: dark ? const Color(0xFFEFE2CE) : const Color(0xFF3A2616),
+        onSurfaceVariant: dark ? const Color(0xFFC9B79C) : const Color(0xFF7A6450),
+        surfaceContainerLow: dark ? const Color(0xFF231911) : const Color(0xFFF3EBDD),
+        surfaceContainer: dark ? const Color(0xFF2A1F16) : const Color(0xFFEFE5D3),
+        surfaceContainerHigh: dark ? const Color(0xFF342619) : const Color(0xFFFAF5EA),
+        surfaceContainerHighest: dark ? const Color(0xFF3A2C20) : const Color(0xFFFCF8EF),
+        outline: dark ? const Color(0xFF8C7556) : const Color(0xFFB9A58A),
+        outlineVariant: dark ? const Color(0xFF5E4932) : const Color(0xFFDCCDB4),
+      );
     } else {
       cs = base.copyWith(
         surface: dark ? const Color(0xFF0F1617) : const Color(0xFFFBF7EE),
@@ -56,11 +99,14 @@ class App extends StatelessWidget {
         onTertiary: dark ? const Color(0xFF3A2C00) : Colors.white,
       );
     }
+    final dressed = wood || royal;
     final bar = wood
         ? (dark ? const Color(0xFF2B1D12) : Color.alphaBlend(Colors.black.withAlpha(60), acc))
-        : cs.surface;
+        : (royal
+            ? (dark ? const Color(0xFF0A2A2E) : Color.alphaBlend(Colors.black.withAlpha(45), acc))
+            : cs.surface);
     const cream = Color(0xFFF6E9D2);
-    final fg = wood ? cream : cs.onSurface;
+    final fg = dressed ? cream : cs.onSurface;
     return ThemeData(
       useMaterial3: true,
       colorScheme: cs,
@@ -72,16 +118,30 @@ class App extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        systemOverlayStyle: (wood || dark) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        systemOverlayStyle: paper
+            ? const SystemUiOverlayStyle(
+                statusBarColor: Color(0xFF5A3A22),
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark)
+            : ((dressed || dark) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark),
       ),
-      navigationBarTheme: wood
+      navigationBarTheme: paper
+          ? NavigationBarThemeData(
+              backgroundColor: cs.surface,
+              surfaceTintColor: Colors.transparent,
+              indicatorColor: cs.tertiary.withAlpha(50),
+              iconTheme: WidgetStatePropertyAll(IconThemeData(color: cs.primary)),
+              labelTextStyle: WidgetStatePropertyAll(
+                  TextStyle(color: cs.primary, fontSize: 11, fontWeight: FontWeight.w600)),
+            )
+          : dressed
           ? NavigationBarThemeData(
               backgroundColor: bar,
               surfaceTintColor: Colors.transparent,
               indicatorColor: cs.tertiary.withAlpha(110),
               iconTheme: const WidgetStatePropertyAll(IconThemeData(color: cream)),
               labelTextStyle: const WidgetStatePropertyAll(
-                  TextStyle(color: cream, fontSize: 12, fontWeight: FontWeight.w600)),
+                  TextStyle(color: cream, fontSize: 11, fontWeight: FontWeight.w600)),
             )
           : NavigationBarThemeData(
               backgroundColor: cs.surfaceContainer,
@@ -108,9 +168,13 @@ class App extends StatelessWidget {
         themeMode: [ThemeMode.system, ThemeMode.light, ThemeMode.dark][s.themeMode],
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
-        builder: (context, child) => s.look == 1
-            ? WoodOverlay(child: child ?? const SizedBox.shrink())
-            : (child ?? const SizedBox.shrink()),
+        builder: (context, child) {
+          final c = child ?? const SizedBox.shrink();
+          if (s.look == 1) return WoodOverlay(child: c);
+          if (s.look == 2) return PatternOverlay(child: c);
+          if (s.look == 3) return PaperOverlay(child: c);
+          return c;
+        },
         home: s.entered ? Shell(s) : LoginPage(s),
       ),
     );

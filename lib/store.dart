@@ -55,6 +55,24 @@ const accentsClassic = [
   Color(0xFF4A4E69),
 ];
 
+const accentsRoyal = [
+  Color(0xFF0B6E5C),
+  Color(0xFF123C69),
+  Color(0xFF5B2A86),
+  Color(0xFF8B1E3F),
+  Color(0xFF0F4C5C),
+  Color(0xFF2B2D42),
+];
+
+const accentsPaper = [
+  Color(0xFF5A3A22),
+  Color(0xFF7A4B2A),
+  Color(0xFF8A6A3C),
+  Color(0xFF4A5A3A),
+  Color(0xFF3F4A57),
+  Color(0xFF6B2F2F),
+];
+
 const accentsWood = [
   Color(0xFF6B4423),
   Color(0xFF8C5A2B),
@@ -162,8 +180,9 @@ class Store extends ChangeNotifier {
   late bool haptic, soundOn, doneSound, wirdOn, wirdManual, signedIn, skipped, showFrame, tBars, tAuto;
   late int hapticLevel, soundType, themeMode, accent, target, total, today;
   late double volume, textScale, quranScale, aRate;
-  late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute, look, mushafPaper, tMode, aRepeat;
+  late int reciterId, moshafId, lastSurah, lastPage, readMode, strict, wirdPages, wirdHour, wirdMinute, look, skin, mushafPaper, tMode, aRepeat;
   late Map<String, List<int>> mem;
+  late Map<String, int> hist;
   late String sel, day, reciterName, wirdDay, userName, userEmail, userPhoto, ayahFolder, ayahName, sttLocale, accountKind;
   late List<int> wirdRead;
   VoidCallback? onWirdChanged;
@@ -203,7 +222,8 @@ class Store extends ChangeNotifier {
     ayahName = p.getString('aname') ?? 'مشاري راشد العفاسي';
     sttLocale = p.getString('sttloc') ?? '';
     accountKind = p.getString('acckind') ?? 'google';
-    look = (p.getInt('look') ?? 0).clamp(0, 1);
+    look = (p.getInt('look3') ?? 3).clamp(0, 3);
+    skin = (p.getInt('skin3') ?? 0).clamp(0, 3);
     mushafPaper = (p.getInt('mpaper') ?? 0).clamp(0, 2);
     tMode = (p.getInt('tmode2') ?? 0).clamp(0, 2);
     aRepeat = (p.getInt('arepeat') ?? 0).clamp(0, 2);
@@ -212,6 +232,15 @@ class Store extends ChangeNotifier {
     tAuto = p.getBool('tauto') ?? true;
     quranScale = p.getDouble('qscale') ?? 1.0;
     aRate = p.getDouble('arate') ?? 1.0;
+    hist = {};
+    final rawHist = p.getString('thist');
+    if (rawHist != null) {
+      try {
+        (jsonDecode(rawHist) as Map).forEach((k, v) {
+          hist[k as String] = (v as num).toInt();
+        });
+      } catch (_) {}
+    }
     mem = {};
     final rawMem = p.getString('mem');
     if (rawMem != null) {
@@ -248,7 +277,9 @@ class Store extends ChangeNotifier {
   }
 
   bool get entered => signedIn || skipped;
-  List<Color> get accents => look == 1 ? accentsWood : accentsClassic;
+  List<Color> get accents =>
+      look == 1 ? accentsWood : (look == 2 ? accentsRoyal : (look == 3 ? accentsPaper : accentsClassic));
+  int get dailyGoal => p.getInt('dgoal') ?? 100;
   List<String> get all => [...defaults, ...custom];
   int get count => counts[sel] ?? 0;
 
@@ -295,7 +326,8 @@ class Store extends ChangeNotifier {
     p.setString('aname', ayahName);
     p.setString('sttloc', sttLocale);
     p.setString('acckind', accountKind);
-    p.setInt('look', look);
+    p.setInt('look3', look);
+    p.setInt('skin3', skin);
     p.setInt('mpaper', mushafPaper);
     p.setInt('tmode2', tMode);
     p.setInt('arepeat', aRepeat);
@@ -305,6 +337,7 @@ class Store extends ChangeNotifier {
     p.setDouble('qscale', quranScale);
     p.setDouble('arate', aRate);
     p.setString('mem', jsonEncode(mem));
+    p.setString('thist', jsonEncode(hist));
     p.setInt('target', target);
     p.setInt('total', total);
     p.setInt('today', today);
@@ -325,6 +358,7 @@ class Store extends ChangeNotifier {
     counts[sel] = count + 1;
     total++;
     today++;
+    hist[day] = today;
     final done = roundDone;
     if (haptic) {
       if (done) {
@@ -352,7 +386,10 @@ class Store extends ChangeNotifier {
     if (count > 0) {
       counts[sel] = count - 1;
       if (total > 0) total--;
-      if (today > 0) today--;
+      if (today > 0) {
+        today--;
+        hist[day] = today;
+      }
       _save();
     }
   }
@@ -438,7 +475,8 @@ class Store extends ChangeNotifier {
         volume = 0.7;
         themeMode = 0;
         accent = 0;
-        look = 0;
+        look = 3;
+        skin = 0;
         textScale = 1.0;
         quranScale = 1.0;
         mushafPaper = 0;
