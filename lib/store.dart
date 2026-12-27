@@ -222,8 +222,8 @@ class Store extends ChangeNotifier {
     ayahName = p.getString('aname') ?? 'مشاري راشد العفاسي';
     sttLocale = p.getString('sttloc') ?? '';
     accountKind = p.getString('acckind') ?? 'google';
-    look = (p.getInt('look3') ?? 3).clamp(0, 3);
-    skin = (p.getInt('skin3') ?? 0).clamp(0, 3);
+    look = (p.getInt('look4') ?? 4).clamp(0, 4);
+    skin = (p.getInt('skin4') ?? 4).clamp(0, 4);
     mushafPaper = (p.getInt('mpaper') ?? 0).clamp(0, 2);
     tMode = (p.getInt('tmode2') ?? 0).clamp(0, 2);
     aRepeat = (p.getInt('arepeat') ?? 0).clamp(0, 2);
@@ -278,7 +278,7 @@ class Store extends ChangeNotifier {
 
   bool get entered => signedIn || skipped;
   List<Color> get accents =>
-      look == 1 ? accentsWood : (look == 2 ? accentsRoyal : (look == 3 ? accentsPaper : accentsClassic));
+      look == 4 ? const [Color(0xFF14B8A6), Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFFF59E0B), Color(0xFF22C55E)] : look == 1 ? accentsWood : (look == 2 ? accentsRoyal : (look == 3 ? accentsPaper : accentsClassic));
   int get dailyGoal => p.getInt('dgoal') ?? 100;
   List<String> get all => [...defaults, ...custom];
   int get count => counts[sel] ?? 0;
@@ -326,8 +326,8 @@ class Store extends ChangeNotifier {
     p.setString('aname', ayahName);
     p.setString('sttloc', sttLocale);
     p.setString('acckind', accountKind);
-    p.setInt('look3', look);
-    p.setInt('skin3', skin);
+    p.setInt('look4', look);
+    p.setInt('skin4', skin);
     p.setInt('mpaper', mushafPaper);
     p.setInt('tmode2', tMode);
     p.setInt('arepeat', aRepeat);
@@ -475,8 +475,8 @@ class Store extends ChangeNotifier {
         volume = 0.7;
         themeMode = 0;
         accent = 0;
-        look = 3;
-        skin = 0;
+        look = 4;
+        skin = 4;
         textScale = 1.0;
         quranScale = 1.0;
         mushafPaper = 0;

@@ -292,3 +292,9 @@ for gp in glob.glob('android/app/build.gradle*'):
             g2 = re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug', 'signingConfig signingConfigs.release', g2)
     open(gp, 'w', encoding='utf-8').write(g2)
     print('gradle patched in', gp, g != g2)
+
+# ---------- App icon ----------
+import shutil
+for d in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'):
+    shutil.copy('tools/icon/%s.png' % d, 'android/app/src/main/res/mipmap-%s/ic_launcher.png' % d)
+print('Icon OK')

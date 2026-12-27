@@ -102,7 +102,7 @@ class SettingsPage extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final e in const [(0, 'خشبي'), (1, 'خرز'), (2, 'حلقة'), (3, 'رقمي')])
+                    for (final e in const [(0, 'خشبي'), (1, 'خرز'), (2, 'حلقة'), (3, 'رقمي'), (4, 'هالة')])
                       ChoiceChip(
                         label: Text(e.$2),
                         selected: s.skin == e.$1,
@@ -117,7 +117,7 @@ class SettingsPage extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final e in const [(3, 'سبحة'), (2, 'ملكي'), (1, 'خشبي'), (0, 'كلاسيكي')])
+                    for (final e in const [(4, 'ليلي'), (3, 'سبحة'), (2, 'ملكي'), (1, 'خشبي'), (0, 'كلاسيكي')])
                       ChoiceChip(
                         label: Text(e.$2),
                         selected: s.look == e.$1,

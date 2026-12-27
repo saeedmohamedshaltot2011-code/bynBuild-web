@@ -491,3 +491,91 @@ class _WoodDiscPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WoodDiscPainter o) => o.pressed != pressed;
 }
+
+// ====================== هالة النجوم ======================
+class OrbTasbih extends StatefulWidget {
+  final Store s;
+  const OrbTasbih(this.s, {super.key});
+  @override
+  State<OrbTasbih> createState() => _OrbTasbihState();
+}
+
+class _OrbTasbihState extends State<OrbTasbih> {
+  bool down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.s;
+    final w = (MediaQuery.of(context).size.width * 0.8).clamp(240.0, 340.0).toDouble();
+    final v = s.target == 0 ? (s.inRound % 100) / 100 : s.inRound / s.target;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => down = true),
+      onTapUp: (_) => setState(() => down = false),
+      onTapCancel: () => setState(() => down = false),
+      onTap: s.tap,
+      child: AnimatedScale(
+        scale: down ? 0.95 : 1,
+        duration: const Duration(milliseconds: 90),
+        child: SizedBox(
+          width: w,
+          height: w,
+          child: CustomPaint(
+            painter: _OrbPainter(v, cs.primary, cs.tertiary),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('${s.inRound}',
+                    style: const TextStyle(fontSize: 82, fontWeight: FontWeight.w200, color: Colors.white)),
+                Text(s.roundDone ? 'اكتملت الجولة' : 'اضغط للتسبيح',
+                    style: const TextStyle(color: Colors.white70)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrbPainter extends CustomPainter {
+  final double v;
+  final Color a, b;
+  _OrbPainter(this.v, this.a, this.b);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 14;
+    canvas.drawCircle(
+        c,
+        r - 6,
+        Paint()
+          ..color = a.withAlpha(90)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 30));
+    canvas.drawCircle(
+        c,
+        r - 22,
+        Paint()
+          ..shader = RadialGradient(center: const Alignment(-0.3, -0.5), colors: [
+            Color.lerp(a, const Color(0xFF0B1022), 0.25) ?? a,
+            const Color(0xFF0B1022),
+          ]).createShader(Rect.fromCircle(center: c, radius: r - 22)));
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white12;
+    canvas.drawCircle(c, r, ring);
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r), -pi / 2, 2 * pi * v, false, ring..color = b);
+    for (var i = 0; i < 33; i++) {
+      final t = -pi / 2 + 2 * pi * i / 33;
+      canvas.drawCircle(c + Offset(cos(t), sin(t)) * (r - 14), 2.2,
+          Paint()..color = i < v * 33 ? b : Colors.white24);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrbPainter o) => o.v != v || o.a != a || o.b != b;
+}

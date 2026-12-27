@@ -23,6 +23,8 @@ class Home extends StatelessWidget {
         return TapRing(s);
       case 3:
         return DigitalTasbih(s);
+      case 4:
+        return OrbTasbih(s);
       default:
         return WoodTasbih(s);
     }
